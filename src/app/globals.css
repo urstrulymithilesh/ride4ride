@@ -29,7 +29,7 @@
   --color-danger: #ff3b30; /* red   = destructive / alert / error */
 
   --color-primary-soft: rgba(255, 255, 255, 0.12);
-  --color-success-soft: rgba(255, 255, 255, 0.12);
+  --color-success-soft: rgba(52, 199, 89, 0.15);
   --color-danger-soft: rgba(255, 59, 48, 0.15);
 
   --font-sans: "Montserrat", system-ui, -apple-system, "Segoe UI", Arial,
@@ -267,7 +267,7 @@ select {
   }
 
   .card {
-    @apply rounded-2xl bg-app p-4;
+    @apply rounded-2xl border border-hairline bg-app p-4;
   }
 
   /* Long strings (addresses, emails, links) wrap instead of overflowing. */
@@ -293,13 +293,13 @@ select {
     @apply bg-primary text-black hover:opacity-90;
   }
   .btn-success {
-    @apply bg-white text-black hover:opacity-90;
+    @apply bg-success text-white hover:opacity-90;
   }
   .btn-danger {
     @apply bg-danger text-white hover:opacity-90;
   }
   .btn-secondary {
-    @apply bg-app/60 text-content backdrop-blur-2xl backdrop-saturate-150 hover:opacity-90;
+    @apply border border-hairline bg-app text-content hover:bg-white/10;
   }
   .btn-ghost {
     @apply text-muted hover:bg-white/10 hover:text-content;

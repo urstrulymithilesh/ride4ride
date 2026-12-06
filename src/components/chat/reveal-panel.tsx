@@ -106,10 +106,9 @@ export function RevealPanel({
   // ----- Revealed -----
   if (revealed) {
     return (
-      <div className="mb-4 rounded-2xl bg-success-soft p-4">
+      <div className="card mb-4 border-success/40 bg-success-soft">
         <div className="flex items-center gap-2">
-          <span aria-hidden>✅</span>
-          <p className="text-sm font-semibold text-white">Addresses revealed</p>
+          <p className="text-sm font-semibold text-content">Addresses revealed</p>
         </div>
         {addresses ? (
           <dl className="mt-3 space-y-2 text-sm">
@@ -133,7 +132,6 @@ export function RevealPanel({
   return (
     <div className="card mb-4">
       <div className="flex items-center gap-2">
-        <span aria-hidden>🔒</span>
         <p className="text-sm font-semibold text-content">
           Addresses hidden until both agree
         </p>
@@ -147,7 +145,7 @@ export function RevealPanel({
             : "When you both agree, the full pickup and drop-off addresses become visible to the two of you only."}
       </p>
 
-      <div className="mt-3 rounded-xl bg-app/70 p-3 text-xs text-muted backdrop-blur-xl">
+      <div className="mt-3 rounded-xl border border-hairline bg-app p-3 text-xs text-muted">
         <p className="font-medium text-content">Before you share addresses, stay safe:</p>
         <ul className="mt-1 list-disc space-y-0.5 pl-4">
           <li>Meet in a public place first — don&apos;t go straight to a home.</li>

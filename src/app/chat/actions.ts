@@ -40,8 +40,16 @@ export async function startConversation(formData: FormData): Promise<void> {
   });
 
   // No detail page to land on (removed pending redesign): failures
-  // return to the feed, where the user can retry.
-  if (error || !data) redirect(`/`);
+  // return to the feed, where the user can retry. Logged server-side:
+  // otherwise a failed tap looks exactly like "nothing happened".
+  if (error || !data) {
+    console.error(
+      "[startConversation] get_or_create_conversation failed:",
+      error?.message ?? "no data",
+      { rideId },
+    );
+    redirect(`/`);
+  }
   const conversationId = data as string;
 
   // Send the opener only into an empty conversation. A double-tap
@@ -64,12 +72,18 @@ export async function startConversation(formData: FormData): Promise<void> {
         ? "Hi! I saw your ride request and I can drive this route. Is it still open?"
         : "Hi! I saw your ride post and I'd love a seat. Is it still available?");
     // Swallowed on purpose (see docblock): a failed opener must never
-    // block opening the chat.
-    await supabase.from("messages").insert({
+    // block opening the chat. Still logged so an empty new chat is
+    // diagnosable instead of mysterious.
+    const { error: openerError } = await supabase.from("messages").insert({
       conversation_id: conversationId,
       sender_id: user.id,
       body: opener,
     });
+    if (openerError) {
+      console.error("[startConversation] opener insert failed:", openerError.message, {
+        conversationId,
+      });
+    }
   }
 
   redirect(
@@ -113,6 +127,22 @@ export async function sendMessage(input: {
   }
 
   const supabase = await createClient();
+
+  // Spam control (T-3): 60 sends per 5 min per user. FAIL-OPEN at every
+  // layer — a broken limiter (missing package, DB hiccup) must never
+  // break real conversation; RLS + block/ban policies still apply.
+  // Dynamically imported so this module's load graph stays exactly the
+  // session-client + validation it has always been.
+  let allowed = true;
+  try {
+    const { takeUserRateLimit } = await import("@/lib/rate-limit");
+    allowed = await takeUserRateLimit("chat_send", user.id);
+  } catch (e) {
+    console.error("[sendMessage] rate-limit check skipped:", (e as Error)?.message ?? e);
+    allowed = true;
+  }
+  if (!allowed) return { error: "You're sending too fast. Please wait a bit." };
+
   const { data, error } = await supabase
     .from("messages")
     .insert({
@@ -121,10 +151,34 @@ export async function sendMessage(input: {
       body: text || null,
       image_url: input.imagePath || null,
     })
-    .select("*")
+    .select("id, conversation_id, sender_id, body, image_url, created_at, auto_delete_at")
     .single<Message>();
 
   if (error) return { error: "Couldn't send the message. Please try again." };
+
+  // Best-effort push to the other participant. Generic copy only — never
+  // message content (push services are third parties, P-1). Never blocks.
+  try {
+    const { data: convo } = await supabase
+      .from("conversations")
+      .select("participant_one, participant_two")
+      .eq("id", input.conversationId)
+      .maybeSingle<{ participant_one: string; participant_two: string }>();
+    const otherId =
+      convo?.participant_one === user.id ? convo?.participant_two : convo?.participant_one;
+    if (otherId) {
+      const { sendPushToUser } = await import("@/lib/push");
+      await sendPushToUser(otherId, {
+        title: "New message",
+        body: "You have a new message on Ride4Ride.",
+        url: `/chat/${input.conversationId}`,
+        tag: `chat-${input.conversationId}`,
+      });
+    }
+  } catch {
+    // Push is advisory — the message is already stored.
+  }
+
   return { message: data };
 }
 

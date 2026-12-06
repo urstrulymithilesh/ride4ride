@@ -33,7 +33,15 @@ export async function GET(
 
   // Owner identity is intentionally NOT attached: the sheet shows no
   // identity row, so nothing needs to leave the database for one.
-  const { owner_id: _owner, ...rest } = ride;
-  void _owner;
-  return NextResponse.json({ ride: rest });
+  // The single exception is `is_mine`: the viewer may always know
+  // whether a post is their own (they wrote it), and the sheet needs
+  // it to hide the message-yourself dead end. A boolean leaks no
+  // identity in either direction.
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  const { owner_id, ...rest } = ride;
+  return NextResponse.json({
+    ride: { ...rest, is_mine: !!user && owner_id === user.id },
+  });
 }

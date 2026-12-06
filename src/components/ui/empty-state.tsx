@@ -1,0 +1,43 @@
+import Link from "next/link";
+import type { ReactNode } from "react";
+
+/**
+ * Single empty / error state used site-wide.
+ * Dashed hairline card, centered muted copy, optional action.
+ * `tone="danger"` is for load failures (solid danger border);
+ * default is the neutral empty-board style.
+ */
+export function EmptyState({
+  title,
+  body,
+  action,
+  tone = "neutral",
+}: {
+  title: string;
+  body?: string;
+  action?: ReactNode;
+  tone?: "neutral" | "danger";
+}) {
+  return (
+    <div
+      role={tone === "danger" ? "alert" : "status"}
+      className={
+        tone === "danger"
+          ? "card mt-4 border-danger bg-transparent p-8 text-center"
+          : "card mt-16 border-dashed bg-transparent p-8 text-center"
+      }
+    >
+      <p className="text-sm font-semibold text-content">{title}</p>
+      {body ? <p className="mt-1 text-sm text-muted">{body}</p> : null}
+      {action ? <div className="mt-3 text-sm font-medium text-primary">{action}</div> : null}
+    </div>
+  );
+}
+
+export function EmptyStateLink({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <Link href={href} className="inline-block text-sm font-medium text-primary">
+      {children}
+    </Link>
+  );
+}

@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { createClient } from "@/lib/supabase/server";
 import { requireUser } from "@/lib/auth";
-import { BackButton } from "@/components/ui/back-button";
+import { PageHeader } from "@/components/ui/page-header";
+import { EmptyState } from "@/components/ui/empty-state";
 import { RideCard, type RideCardData } from "@/components/rides/ride-card";
 
 export const metadata: Metadata = { title: "My posts" };
@@ -39,18 +40,10 @@ export default async function MyPostsPage() {
 
   return (
     <main className="mx-auto w-full max-w-xl flex-1 px-5 py-4">
-      <div className="flex items-center gap-3">
-        <BackButton fallback="/" />
-        <h1 className="flex-1 text-center text-[17px] font-semibold text-content">
-          My posts
-        </h1>
-        <span aria-hidden="true" className="block h-11 w-11 shrink-0" />
-      </div>
+      <PageHeader title="My posts" backFallback="/" />
 
       {list.length === 0 ? (
-        <div className="card mt-4 border border-dashed border-hairline bg-transparent p-8 text-center">
-          <p className="text-sm text-muted">No active posts right now.</p>
-        </div>
+        <EmptyState title="No active posts right now." />
       ) : (
         <ul className="mt-4 flex flex-col gap-3 pb-8">
           {list.map((r) => (

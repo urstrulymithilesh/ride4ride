@@ -16,6 +16,11 @@ vi.mock("@/lib/auth", () => ({
   getUser: async () => state.user,
 }));
 
+vi.mock("@/lib/rate-limit", () => ({
+  takeUserRateLimit: async () => true,
+  takeRateLimit: async () => true,
+}));
+
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
     from: () => ({

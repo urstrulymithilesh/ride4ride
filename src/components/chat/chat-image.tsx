@@ -31,7 +31,7 @@ export function ChatImage({ path }: { path: string }) {
 
   if (failed) {
     return (
-      <div className="flex h-40 w-full items-center justify-center rounded-lg bg-app/70 text-xs text-faint backdrop-blur-xl">
+      <div className="flex h-40 w-full items-center justify-center rounded-xl border border-hairline bg-app text-xs text-faint">
         Image unavailable
       </div>
     );
@@ -42,8 +42,8 @@ export function ChatImage({ path }: { path: string }) {
     <img
       src={url ?? undefined}
       alt="Shared image"
-      className={`h-auto w-full max-w-[240px] rounded-lg ${
-        url ? "" : "h-40 animate-pulse bg-app/70"
+      className={`h-auto w-full max-w-[240px] rounded-xl ${
+        url ? "" : "h-40 animate-pulse border border-hairline bg-app"
       }`}
     />
   );

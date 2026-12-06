@@ -10,7 +10,30 @@ import {
   MAX_MESSAGE_LENGTH,
 } from "@/lib/chat";
 import { ChatImage } from "@/components/chat/chat-image";
+import { IconButton, AttachIcon } from "@/components/ui/icon-button";
 import type { Message } from "@/types";
+
+function dayKey(iso: string): string {
+  const d = new Date(iso);
+  return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+}
+
+function dayLabel(iso: string): string {
+  const d = new Date(iso);
+  const now = new Date();
+  const startOfDay = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((startOfDay(now) - startOfDay(d)) / 86400000);
+  if (diff <= 0) return "Today";
+  if (diff === 1) return "Yesterday";
+  return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+}
+
+function timeLabel(iso: string): string {
+  const d = new Date(iso);
+  const h24 = d.getHours();
+  const suffix = h24 < 12 ? "am" : "pm";
+  return `${h24 % 12 || 12}:${String(d.getMinutes()).padStart(2, "0")} ${suffix}`;
+}
 
 export function ChatThread({
   conversationId,
@@ -30,17 +53,21 @@ export function ChatThread({
   const [file, setFile] = useState<File | null>(null);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
+  const stickRef = useRef(true);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Append helper that de-dupes by id (own send + realtime echo).
   function addMessage(m: Message) {
-    setMessages((prev) =>
-      prev.some((x) => x.id === m.id) ? prev : [...prev, m],
-    );
+    setMessages((prev) => (prev.some((x) => x.id === m.id) ? prev : [...prev, m]));
   }
 
-  // Realtime: new messages in this conversation (RLS-filtered server-side).
+  function removeMessage(id: string) {
+    setMessages((prev) => prev.filter((x) => x.id !== id));
+  }
+
+  // Realtime: new + deleted messages in this conversation (RLS-filtered).
   useEffect(() => {
     const channel = supabase
       .channel(`messages:${conversationId}`)
@@ -54,21 +81,59 @@ export function ChatThread({
         },
         (payload) => addMessage(payload.new as Message),
       )
+      .on(
+        "postgres_changes",
+        {
+          event: "DELETE",
+          schema: "public",
+          table: "messages",
+          filter: `conversation_id=eq.${conversationId}`,
+        },
+        (payload) => {
+          const old = payload.old as { id?: string };
+          if (old?.id) removeMessage(old.id);
+        },
+      )
       .subscribe();
     return () => {
       supabase.removeChannel(channel);
     };
   }, [supabase, conversationId]);
 
-  // Keep pinned to the newest message.
+  // Track whether the user is near the bottom (window scroll — the page
+  // scrolls, not a nested container). New messages only yank down when
+  // the user is already reading the latest.
   useEffect(() => {
+    const onScroll = () => {
+      const nearBottom =
+        window.innerHeight + window.scrollY >= document.body.scrollHeight - 240;
+      stickRef.current = nearBottom;
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  // Initial mount: jump to latest. Later messages: only when sticking.
+  useEffect(() => {
+    if (!stickRef.current) return;
     const reduced =
       typeof window !== "undefined" &&
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     bottomRef.current?.scrollIntoView({
       behavior: reduced ? "auto" : "smooth",
     });
-  }, [messages]);
+  }, [messages.length]);
+
+  async function handleDelete(id: string) {
+    setDeletingId(id);
+    const { error: delError } = await supabase.from("messages").delete().eq("id", id);
+    if (delError) {
+      setError("Couldn't delete that message. Please try again.");
+    } else {
+      removeMessage(id);
+    }
+    setDeletingId(null);
+  }
 
   function onPickFile(e: React.ChangeEvent<HTMLInputElement>) {
     setError(null);
@@ -90,6 +155,7 @@ export function ChatThread({
     const body = text.trim();
     if (!body && !file) return;
     setSending(true);
+    stickRef.current = true;
 
     try {
       let imagePath: string | null = null;
@@ -124,35 +190,62 @@ export function ChatThread({
     }
   }
 
+  let lastDay = "";
+
   return (
     <div className="flex flex-1 flex-col">
       {/* Messages (oldest -> newest) */}
-      <div className="flex-1 space-y-3 py-4">
+      <div className="flex-1 space-y-3 py-4" aria-live="polite">
         {messages.length === 0 ? (
-          <p className="py-8 text-center text-sm text-faint">
-            No messages yet. Say hello.
-          </p>
+          <p className="py-8 text-center text-sm text-faint">No messages yet. Say hello.</p>
         ) : (
           messages.map((m) => {
             const mine = m.sender_id === currentUserId;
+            const day = dayKey(m.created_at);
+            const showDay = day !== lastDay;
+            lastDay = day;
             return (
-              <div
-                key={m.id}
-                className={`flex ${mine ? "justify-end" : "justify-start"}`}
-              >
-                <div
-                  className={`max-w-[80%] rounded-2xl px-3 py-2 text-sm ${
-                    mine ? "bg-primary text-black" : "bg-app/70 text-content backdrop-blur-xl"
-                  }`}
-                >
-                  {m.image_url ? (
-                    <div className={m.body ? "mb-2" : ""}>
-                      <ChatImage path={m.image_url} />
+              <div key={m.id}>
+                {showDay ? (
+                  <p className="pb-1 pt-2 text-center text-[11px] font-medium text-faint">
+                    {dayLabel(m.created_at)}
+                  </p>
+                ) : null}
+                <div className={`flex ${mine ? "justify-end" : "justify-start"}`}>
+                  <div
+                    className={`max-w-[80%] rounded-2xl px-3 py-2 text-sm ${
+                      mine
+                        ? "bg-primary text-black"
+                        : "border border-hairline bg-app text-content"
+                    }`}
+                  >
+                    {m.image_url ? (
+                      <div className={m.body ? "mb-2" : ""}>
+                        <ChatImage path={m.image_url} />
+                      </div>
+                    ) : null}
+                    {m.body ? (
+                      <p className="wrap-anywhere whitespace-pre-wrap">{m.body}</p>
+                    ) : null}
+                    <div
+                      className={`mt-1 flex items-center gap-2 text-[11px] ${
+                        mine ? "justify-end text-black/60" : "justify-start text-faint"
+                      }`}
+                    >
+                      <span>{timeLabel(m.created_at)}</span>
+                      {mine ? (
+                        <button
+                          type="button"
+                          disabled={deletingId === m.id}
+                          onClick={() => handleDelete(m.id)}
+                          className="font-medium underline-offset-2 hover:underline disabled:opacity-50"
+                          aria-label="Delete message"
+                        >
+                          {deletingId === m.id ? "Deleting…" : "Delete"}
+                        </button>
+                      ) : null}
                     </div>
-                  ) : null}
-                  {m.body ? (
-                    <p className="wrap-anywhere whitespace-pre-wrap">{m.body}</p>
-                  ) : null}
+                  </div>
                 </div>
               </div>
             );
@@ -168,16 +261,14 @@ export function ChatThread({
       >
         {file ? (
           <div className="mb-2 flex min-w-0 items-center gap-2 text-xs text-muted">
-            <span className="wrap-anywhere min-w-0 flex-1 truncate">
-              📎 {file.name}
-            </span>
+            <span className="wrap-anywhere min-w-0 flex-1 truncate">{file.name}</span>
             <button
               type="button"
               onClick={() => {
                 setFile(null);
                 if (fileInputRef.current) fileInputRef.current.value = "";
               }}
-              className="shrink-0 text-danger"
+              className="shrink-0 font-medium text-danger"
             >
               Remove
             </button>
@@ -199,14 +290,12 @@ export function ChatThread({
             className="hidden"
             id="chat-image-input"
           />
-          <label
-            htmlFor="chat-image-input"
-            className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl bg-app/70 text-muted backdrop-blur-xl"
-            title="Attach image"
-            aria-label="Attach image"
+          <IconButton
+            label="Attach image"
+            onClick={() => fileInputRef.current?.click()}
           >
-            🖼️
-          </label>
+            <AttachIcon />
+          </IconButton>
           <textarea
             value={text}
             onChange={(e) => setText(e.target.value)}

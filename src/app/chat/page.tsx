@@ -1,9 +1,10 @@
-import Link from "next/link";
 import type { Metadata } from "next";
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { formatPlace } from "@/lib/utils/format";
-import type { Conversation } from "@/types";
+import { PageHeader } from "@/components/ui/page-header";
+import { EmptyState, EmptyStateLink } from "@/components/ui/empty-state";
+import { ChatList, type ChatListItem } from "@/components/chat/chat-list";
 
 export const metadata: Metadata = { title: "Chats" };
 
@@ -15,6 +16,29 @@ interface RideRoute {
   to_state: string;
 }
 
+interface ConvoRow {
+  id: string;
+  ride_id: string | null;
+  participant_one: string;
+  participant_two: string;
+  created_at: string;
+  auto_delete_at: string;
+}
+
+interface MessageRow {
+  id: string;
+  conversation_id: string;
+  sender_id: string;
+  body: string | null;
+  image_url: string | null;
+  created_at: string;
+}
+
+interface ReadRow {
+  conversation_id: string;
+  last_read_at: string;
+}
+
 export default async function MessagesPage() {
   const user = await requireUser("/chat");
   const supabase = await createClient();
@@ -22,9 +46,9 @@ export default async function MessagesPage() {
   // RLS returns only conversations the user participates in. Newest-first.
   const { data: conversations, error: convosError } = await supabase
     .from("conversations")
-    .select("*")
+    .select("id, ride_id, participant_one, participant_two, created_at, auto_delete_at")
     .order("created_at", { ascending: false })
-    .returns<Conversation[]>();
+    .returns<ConvoRow[]>();
 
   if (convosError) {
     // Without this, a failed query renders "No conversations yet" — telling
@@ -33,6 +57,32 @@ export default async function MessagesPage() {
   }
 
   const convos = conversations ?? [];
+
+  if (convosError) {
+    return (
+      <main className="w-full flex-1 px-5 py-4">
+        <PageHeader title="Chats" align="left" />
+        <EmptyState
+          tone="danger"
+          title="Couldn't load your messages."
+          body="Something went wrong on our side. Your conversations are still there — we just can't show them right now."
+          action={<EmptyStateLink href="/chat">Try again</EmptyStateLink>}
+        />
+      </main>
+    );
+  }
+
+  if (convos.length === 0) {
+    return (
+      <main className="w-full flex-1 px-5 py-4">
+        <PageHeader title="Chats" align="left" />
+        <EmptyState
+          title="No conversations yet."
+          action={<EmptyStateLink href="/">Browse rides to start one</EmptyStateLink>}
+        />
+      </main>
+    );
+  }
 
   // Batch-fetch the other participant's name and the ride route.
   const otherIds = [
@@ -43,91 +93,88 @@ export default async function MessagesPage() {
     ),
   ];
   const rideIds = [...new Set(convos.map((c) => c.ride_id).filter(Boolean))] as string[];
+  const convoIds = convos.map((c) => c.id);
 
-  const [{ data: profiles }, { data: rides }] = await Promise.all([
-    otherIds.length
-      ? supabase.from("profiles").select("id, display_name").in("id", otherIds)
-      : Promise.resolve({ data: [] as { id: string; display_name: string }[] }),
-    rideIds.length
-      ? supabase
-          .from("rides")
-          .select("id, from_city, from_state, to_city, to_state")
-          .in("id", rideIds)
-          .returns<RideRoute[]>()
-      : Promise.resolve({ data: [] as RideRoute[] }),
-  ]);
+  const [{ data: profiles }, { data: rides }, { data: recentMessages }, { data: reads }] =
+    await Promise.all([
+      otherIds.length
+        ? supabase.from("profiles").select("id, display_name").in("id", otherIds)
+        : Promise.resolve({ data: [] as { id: string; display_name: string }[] }),
+      rideIds.length
+        ? supabase
+            .from("rides")
+            .select("id, from_city, from_state, to_city, to_state")
+            .in("id", rideIds)
+            .returns<RideRoute[]>()
+        : Promise.resolve({ data: [] as RideRoute[] }),
+      convoIds.length
+        ? supabase
+            .from("messages")
+            .select("id, conversation_id, sender_id, body, image_url, created_at")
+            .in("conversation_id", convoIds)
+            .order("created_at", { ascending: false })
+            .limit(200)
+            .returns<MessageRow[]>()
+        : Promise.resolve({ data: [] as MessageRow[] }),
+      convoIds.length
+        ? supabase
+            .from("conversation_reads")
+            .select("conversation_id, last_read_at")
+            .in("conversation_id", convoIds)
+            .returns<ReadRow[]>()
+        : Promise.resolve({ data: [] as ReadRow[] }),
+    ]);
 
   const nameById = new Map((profiles ?? []).map((p) => [p.id, p.display_name]));
   const rideById = new Map((rides ?? []).map((r) => [r.id, r]));
+  const readByConvo = new Map((reads ?? []).map((r) => [r.conversation_id, r.last_read_at]));
+
+  // recentMessages is newest-first; first hit per convo is the latest.
+  const lastByConvo = new Map<string, MessageRow>();
+  for (const m of recentMessages ?? []) {
+    if (!lastByConvo.has(m.conversation_id)) lastByConvo.set(m.conversation_id, m);
+  }
+
+  // Unread per convo: messages from the other side newer than my read mark
+  // (no mark yet = everything incoming counts). Computed from the same
+  // bounded fetch — volumes stay small (24h auto-delete), exact enough
+  // for a badge; the authoritative total stays in `unread_message_count()`.
+  const unreadByConvo = new Map<string, number>();
+  for (const m of recentMessages ?? []) {
+    if (m.sender_id === user.id) continue;
+    const mark = readByConvo.get(m.conversation_id);
+    if (!mark || m.created_at > mark) {
+      unreadByConvo.set(m.conversation_id, (unreadByConvo.get(m.conversation_id) ?? 0) + 1);
+    }
+  }
+
+  const items: ChatListItem[] = convos.map((c) => {
+    const otherId = c.participant_one === user.id ? c.participant_two : c.participant_one;
+    const ride = c.ride_id ? rideById.get(c.ride_id) : undefined;
+    const last = lastByConvo.get(c.id);
+    return {
+      id: c.id,
+      ride_id: c.ride_id,
+      participant_one: c.participant_one,
+      participant_two: c.participant_two,
+      created_at: c.created_at,
+      otherId,
+      otherName: nameById.get(otherId) ?? "A member",
+      routeLabel: ride
+        ? `${formatPlace(ride.from_city, ride.from_state)} → ${formatPlace(ride.to_city, ride.to_state)}`
+        : null,
+      lastBody: last?.body ?? null,
+      lastHasImage: Boolean(last?.image_url),
+      lastAt: last?.created_at ?? null,
+      lastMine: last ? last.sender_id === user.id : false,
+      unread: unreadByConvo.get(c.id) ?? 0,
+    };
+  });
 
   return (
     <main className="w-full flex-1 px-5 py-4">
-      <div className="flex items-center pl-2">
-        <h1 className="flex-1 text-left text-[17px] font-semibold text-content">
-          Chats
-        </h1>
-      </div>
-
-      {convosError ? (
-        /* ERROR state, deliberately not the empty state: "no conversations"
-           and "we couldn't load your conversations" mean opposite things. */
-        <div
-          role="alert"
-          className="card mt-4 border border-danger bg-transparent p-8 text-center"
-        >
-          <p className="text-sm font-semibold text-content">
-            Couldn&apos;t load your messages.
-          </p>
-          <p className="mt-1 text-sm text-muted">
-            Something went wrong on our side. Your conversations are still
-            there — we just can&apos;t show them right now.
-          </p>
-          <Link
-            href="/chat"
-            className="mt-3 inline-block text-sm font-medium text-primary"
-          >
-            Try again
-          </Link>
-        </div>
-      ) : convos.length === 0 ? (
-        <div className="card mt-16 border border-dashed border-hairline bg-transparent p-8 text-center">
-          <p className="text-sm text-muted">No conversations yet.</p>
-          <Link
-            href="/"
-            className="mt-3 inline-block text-sm font-medium text-primary"
-          >
-            Browse rides to start one
-          </Link>
-        </div>
-      ) : (
-        <ul className="mt-4 flex flex-col gap-2">
-          {convos.map((c) => {
-            const otherId =
-              c.participant_one === user.id ? c.participant_two : c.participant_one;
-            const other = nameById.get(otherId) ?? "A member";
-            const ride = c.ride_id ? rideById.get(c.ride_id) : undefined;
-            return (
-              <li key={c.id}>
-                <Link
-                  href={`/chat/${c.id}`}
-                  className="card flex min-h-11 items-center justify-between gap-3 py-3"
-                >
-                  <div className="min-w-0">
-                    <p className="truncate font-medium text-content">{other}</p>
-                    {ride ? (
-                      <p className="truncate text-sm text-muted">
-                        {formatPlace(ride.from_city, ride.from_state)} →{" "}
-                        {formatPlace(ride.to_city, ride.to_state)}
-                      </p>
-                    ) : null}
-                  </div>
-                  <span className="shrink-0 text-faint">→</span>
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
-      )}
+      <PageHeader title="Chats" align="left" />
+      <ChatList items={items} currentUserId={user.id} />
     </main>
   );
 }

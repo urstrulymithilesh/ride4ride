@@ -18,7 +18,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
  */
 
 /** Endpoints under rate limiting. Add a member, not a string literal. */
-export type RateLimitBucket = "wanted_routes";
+export type RateLimitBucket = "wanted_routes" | "chat_send";
 
 interface Limit {
   limit: number;
@@ -29,6 +29,9 @@ const LIMITS: Record<RateLimitBucket, Limit> = {
   // A genuine person submits one, maybe three. Five an hour is generous
   // for real use and tight against a flood.
   wanted_routes: { limit: 5, windowSeconds: 60 * 60 },
+  // Chat is bursty by nature (a fast exchange can hit 10/min). 60 per
+  // 5 minutes is generous for real use and tight against a flood.
+  chat_send: { limit: 60, windowSeconds: 5 * 60 },
 };
 
 let warnedAboutSalt = false;
@@ -59,6 +62,41 @@ async function clientIp(): Promise<string> {
     if (first) return first;
   }
   return h.get("x-real-ip")?.trim() || "unknown";
+}
+
+/**
+ * Consume one token for this bucket scoped to a signed-in user.
+ * Returns true when the caller may proceed.
+ *
+ * FAILS OPEN. Chat must keep working through a DB hiccup — the cost of
+ * blocking real conversation outweighs a brief spam window, and RLS +
+ * block/ban policies still apply. Logs loudly so a broken limiter is
+ * noticed instead of silently absent.
+ */
+export async function takeUserRateLimit(
+  bucket: RateLimitBucket,
+  userId: string,
+): Promise<boolean> {
+  const { limit, windowSeconds } = LIMITS[bucket];
+  try {
+    const salt = process.env.RATE_LIMIT_SALT ?? "ride4ride";
+    const subject = createHash("sha256").update(`${salt}:user:${userId}`).digest("hex");
+    const admin = createAdminClient();
+    const { data, error } = await admin.rpc("rate_limit_take", {
+      p_bucket: bucket,
+      p_subject_hash: subject,
+      p_limit: limit,
+      p_window_seconds: windowSeconds,
+    });
+    if (error) {
+      console.error(`[rate-limit] user check failed for ${bucket}:`, error.message, error);
+      return true; // fail open for authenticated chat
+    }
+    return data === true;
+  } catch (err) {
+    console.error(`[rate-limit] user check threw for ${bucket}:`, err);
+    return true; // fail open for authenticated chat
+  }
 }
 
 /**

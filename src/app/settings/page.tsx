@@ -3,7 +3,7 @@ import Link from "next/link";
 import { requireUser, getProfile } from "@/lib/auth";
 import { PasswordForm, ProfileDetails } from "@/components/profile/profile-details";
 import { DeleteAccountForm } from "@/components/profile/delete-account";
-import { BackButton } from "@/components/ui/back-button";
+import { PageHeader } from "@/components/ui/page-header";
 
 export const metadata: Metadata = { title: "Settings" };
 
@@ -25,13 +25,7 @@ export default async function ProfilePage() {
 
   return (
     <main className="mx-auto w-full max-w-xl flex-1 px-5 py-4">
-      <div className="flex items-center gap-3">
-        <BackButton fallback="/" />
-        <h1 className="flex-1 text-center text-[17px] font-semibold text-content">
-          Settings
-        </h1>
-        <span aria-hidden="true" className="block h-11 w-11 shrink-0" />
-      </div>
+      <PageHeader title="Settings" backFallback="/" />
       <p className="mt-1 text-sm text-muted">
         Logged in as {profile.display_name}.
       </p>
@@ -42,13 +36,14 @@ export default async function ProfilePage() {
         dobDisplay={formatDob(profile.date_of_birth)}
         email={user.email ?? ""}
         phone={profile.phone ?? ""}
+        gender={profile.gender ?? ""}
       />
 
       <PasswordForm />
 
       <section
         aria-label="Delete account"
-        className="mt-6 rounded-xl border border-danger/40 p-5"
+        className="card mt-6 border-danger/60"
       >
         <h2 className="text-[15px] font-semibold text-danger">
           Delete account

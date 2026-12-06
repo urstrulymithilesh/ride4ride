@@ -70,28 +70,45 @@ export async function signUp(
 
   const origin = await siteOrigin();
 
-  const { data, error } = await supabase.auth.signUp({
-    phone,
-    ...(email ? { email } : {}),
-    password,
-    options: {
-      // Carried into profiles by handle_new_user() in the same transaction
-      // as account creation (migration 0009), so an account cannot exist
-      // without its acceptance record.
-      data: {
-        display_name: displayName,
-        gender,
-        date_of_birth: dob,
-        age_confirmed_18: true,
-        tos_version: TOS_VERSION,
+  // Auth flaps (its 500s surface as empty/"{}" messages). Retry once on
+  // network-class failures: if the first call actually succeeded and the
+  // response was lost, the retry lands on "already registered", which
+  // maps to the friendly exists-message below — and the user signs in.
+  let data;
+  let error: { message?: string } | null;
+  for (let attempt = 0; ; attempt++) {
+    const res = await supabase.auth.signUp({
+      phone,
+      ...(email ? { email } : {}),
+      password,
+      options: {
+        // Carried into profiles by handle_new_user() in the same transaction
+        // as account creation (migration 0009), so an account cannot exist
+        // without its acceptance record.
+        data: {
+          display_name: displayName,
+          gender,
+          date_of_birth: dob,
+          age_confirmed_18: true,
+          tos_version: TOS_VERSION,
+        },
+        emailRedirectTo: `${origin}/auth/confirm?next=${encodeURIComponent(redirectTo)}`,
       },
-      emailRedirectTo: `${origin}/auth/confirm?next=${encodeURIComponent(redirectTo)}`,
-    },
-  });
+    });
+    data = res.data;
+    error = res.error;
+    if (!error) break;
+    console.error(`[signup] attempt ${attempt + 1} failed:`, error.message ?? "(no message)");
+    const msg = error.message?.trim() ?? "";
+    const retryable =
+      !msg || msg === "{}" || /fetch failed|network|timeout|500|503/i.test(msg);
+    if (!retryable || attempt >= 1) break;
+    await new Promise((r) => setTimeout(r, 800));
+  }
 
   if (error) {
     // A taken phone number (or email) must not say which one exists.
-    if (/already registered|already exists|duplicate|taken|in use/i.test(error.message)) {
+    if (/already registered|already exists|duplicate|taken|in use/i.test(error.message ?? "")) {
       return { error: "An account with those details already exists." };
     }
     // Flapping Auth (e.g. a 500 with an empty message) must never render
@@ -135,13 +152,25 @@ export async function signIn(
   const redirectTo = sanitizeRedirect(String(formData.get("redirectTo") ?? ""));
   const supabase = await createClient();
 
-  // Sign-in is phone + password only. Every failure collapses to the
-  // same generic message to avoid leaking which part was wrong.
-  const { error } = await supabase.auth.signInWithPassword({
-    phone: result.data.phone,
-    password: result.data.password,
-  });
-  if (error) {
+  // Sign-in is phone + password only. Same retry as sign-up: Auth's
+  // 500s surface as empty messages, and one retry often lands.
+  // Every failure still collapses to the same generic message to avoid
+  // leaking which part was wrong.
+  let signInError: { message?: string } | null = null;
+  for (let attempt = 0; ; attempt++) {
+    const res = await supabase.auth.signInWithPassword({
+      phone: result.data.phone,
+      password: result.data.password,
+    });
+    signInError = res.error;
+    if (!signInError) break;
+    const msg = signInError.message?.trim() ?? "";
+    const retryable =
+      !msg || msg === "{}" || /fetch failed|network|timeout|500|503/i.test(msg);
+    if (!retryable || attempt >= 1) break;
+    await new Promise((r) => setTimeout(r, 800));
+  }
+  if (signInError) {
     return { error: "Invalid phone number or password." };
   }
 

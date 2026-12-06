@@ -19,7 +19,7 @@ export function DeleteAccountForm() {
       <button
         type="button"
         onClick={() => setArmed(true)}
-        className="btn min-h-11 border border-danger/60 px-4 text-sm font-semibold text-danger hover:bg-danger/10"
+        className="btn border border-danger/60 px-4 text-sm font-semibold text-danger hover:bg-danger/10"
       >
         Delete account
       </button>
@@ -58,7 +58,7 @@ export function DeleteAccountForm() {
         <button
           type="button"
           onClick={() => setArmed(false)}
-          className="btn btn-secondary min-h-11 px-4 text-sm"
+          className="btn btn-secondary px-4 text-sm"
         >
           Keep my account
         </button>

@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { ChatThread } from "@/components/chat/chat-thread";
-import { BackButton } from "@/components/ui/back-button";
+import { PageHeader } from "@/components/ui/page-header";
 import { RevealPanel } from "@/components/chat/reveal-panel";
 import { ReportButton } from "@/components/safety/report-button";
 import { blockUser, unblockUser } from "@/app/safety/actions";
@@ -37,7 +37,7 @@ export default async function ConversationPage({
   // RLS hides conversations the user isn't part of => notFound.
   const { data: convo, error: convoError } = await supabase
     .from("conversations")
-    .select("*")
+    .select("id, ride_id, participant_one, participant_two, created_at, auto_delete_at")
     .eq("id", id)
     .maybeSingle<Conversation>();
 
@@ -89,9 +89,10 @@ export default async function ConversationPage({
         : Promise.resolve({ data: null }),
       supabase
         .from("messages")
-        .select("*")
+        .select("id, conversation_id, sender_id, body, image_url, created_at, auto_delete_at")
         .eq("conversation_id", id)
         .order("created_at", { ascending: true })
+        .limit(200)
         .returns<Message[]>(),
       // Have I blocked the other person? (I can only see my own blocks.)
       supabase
@@ -141,15 +142,9 @@ export default async function ConversationPage({
   }
 
   return (
-    <main className="flex w-full flex-1 flex-col px-4 py-4">
+    <main className="flex w-full flex-1 flex-col px-5 py-4">
       <div className="border-b border-hairline pb-3">
-        <div className="flex items-center gap-3">
-          <BackButton fallback="/chat" />
-          <h1 className="flex-1 truncate text-center text-[17px] font-semibold text-content">
-            {other?.display_name ?? "A member"}
-          </h1>
-          <span aria-hidden="true" className="block h-11 w-11 shrink-0" />
-        </div>
+        <PageHeader title={other?.display_name ?? "A member"} backFallback="/chat" />
         {ride ? (
           <p className="wrap-anywhere mt-1 text-right text-xs text-muted">
             {formatPlace(ride.from_city, ride.from_state)} →{" "}
@@ -161,7 +156,7 @@ export default async function ConversationPage({
       {/* Safety controls */}
       <div className="mt-2">
         {iBlocked ? (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-danger-soft p-2 text-xs">
+          <div className="card flex flex-wrap items-center justify-between gap-2 border-danger bg-danger-soft !p-3 text-xs">
             <span className="text-content">
               You blocked this person. Messaging is paused.
             </span>
@@ -181,7 +176,7 @@ export default async function ConversationPage({
             <summary className="inline-flex min-h-11 cursor-pointer select-none items-center">
               safety
             </summary>
-            <div className="mt-1 flex flex-col gap-2 rounded-xl border border-hairline p-3">
+            <div className="card mt-1 flex flex-col gap-2 !p-3">
               <form action={blockUser}>
                 <input type="hidden" name="targetUserId" value={otherId} />
                 <input type="hidden" name="redirectPath" value={`/chat/${id}`} />

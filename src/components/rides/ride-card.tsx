@@ -65,13 +65,13 @@ export function RideCard({
         : " - Now";
 
   return (
-    <article className="rounded-[20px] border border-white/15 bg-app px-4 pb-3 pt-3">
+    <article className="card px-4 pb-3 pt-3">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <p className="truncate text-[13px] font-semibold leading-[20px] text-white">
+          <p className="truncate text-[13px] font-semibold leading-[20px] text-content">
             {ride.displayName ? ride.displayName : "New post"}
           </p>
-          <p className="mt-0.5 text-[9px] leading-[12px] text-muted">
+          <p className="mt-0.5 text-[11px] leading-[14px] text-muted">
             {formatPostedAt(ride.created_at)}
           </p>
         </div>
@@ -85,7 +85,7 @@ export function RideCard({
         </p>
       ) : null}
       <div className="mt-1.5 flex items-center gap-3">
-        <div className="min-w-0 flex-1 text-[13px] leading-snug text-white/80">
+        <div className="min-w-0 flex-1 text-[13px] leading-snug text-content/80">
           <p className="wrap-anywhere">
             {ride.type === "offer" ? "From : " : "Pick up : "}
             {fromLabel}
@@ -101,10 +101,10 @@ export function RideCard({
       {signedIn && ride.description?.trim() ? (
         <p
           title={ride.description.trim()}
-          className="mt-2 line-clamp-2 rounded-[10px] border border-white/15 px-3 py-2 text-[13px]"
+          className="mt-2 line-clamp-2 rounded-xl border border-hairline px-3 py-2 text-[13px]"
         >
           <span className="font-semibold text-muted">Note: </span>
-          <span className="text-white">{ride.description.trim()}</span>
+          <span className="text-content">{ride.description.trim()}</span>
         </p>
       ) : null}
     </article>

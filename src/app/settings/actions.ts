@@ -44,6 +44,13 @@ function validateEmailAddress(email: string): string | null {
   return null;
 }
 
+function validateGender(gender: string): string | null {
+  if (!gender) return "Choose male or female.";
+  if (gender !== "male" && gender !== "female")
+    return "Choose male or female.";
+  return null;
+}
+
 /**
  * Update the caller's own profile. Writable: display_name,
  * date_of_birth, phone (grants in 0017 + 0020). Everything else stays
@@ -59,6 +66,9 @@ export async function updateProfile(
   const displayName = String(formData.get("displayName") ?? "").trim();
   const dob = String(formData.get("dob") ?? "").trim();
   const phone = String(formData.get("phone") ?? "").trim();
+  const gender = String(formData.get("gender") ?? "")
+    .trim()
+    .toLowerCase();
   const email = String(formData.get("email") ?? "")
     .trim()
     .toLowerCase();
@@ -73,6 +83,13 @@ export async function updateProfile(
   if (phoneError) fieldErrors.phone = phoneError;
   const emailError = validateEmailAddress(email);
   if (emailError) fieldErrors.email = emailError;
+  const genderError = validateGender(gender);
+  if (genderError) fieldErrors.gender = genderError;
+  // Validate everything BEFORE any side effect: the email-removal RPC
+  // below is irreversible, so it must never run when the rest of the
+  // form is invalid.
+  if (Object.keys(fieldErrors).length > 0) return { fieldErrors };
+
   const currentEmail = (user.email ?? "").toLowerCase();
   let emailRemoved = false;
   if (!email && currentEmail) {
@@ -87,7 +104,6 @@ export async function updateProfile(
     }
     emailRemoved = true;
   }
-  if (Object.keys(fieldErrors).length > 0) return { fieldErrors };
 
   // Email change goes through auth (confirmation lands in the new inbox).
   // Do it first: nothing persistent changes until the link is clicked.
@@ -104,13 +120,15 @@ export async function updateProfile(
       display_name: displayName,
       date_of_birth: dob,
       phone: phone || null,
+      gender,
     })
     .eq("id", user.id);
 
   if (error) {
-    if (/date_of_birth|phone[^s]|column/i.test(error.message)) {
-      // Migration 0020 hasn't applied: the new columns don't exist yet,
-      // so the whole update fails and nothing is saved.
+    if (/date_of_birth|phone[^s]|gender|column/i.test(error.message)) {
+      // Migration 0020/0035 hasn't applied: the new columns don't exist
+      // (or aren't granted) yet, so the whole update fails and nothing
+      // is saved.
       return {
         error:
           "couldn't save — New profile fields aren't ready yet (database update pending). Please try again later.",

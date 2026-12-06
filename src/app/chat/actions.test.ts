@@ -17,6 +17,11 @@ vi.mock("@/lib/auth", () => ({
   getUser: async () => ({ id: "user-1" }),
 }));
 
+vi.mock("@/lib/rate-limit", () => ({
+  takeUserRateLimit: async () => true,
+  takeRateLimit: async () => true,
+}));
+
 const state = {
   rideType: "get" as "offer" | "get",
   existing: [] as Array<{ id: string }>,

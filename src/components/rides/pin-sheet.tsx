@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useFormStatus } from "react-dom";
 import { startConversation } from "@/app/chat/actions";
 import { ChatIcon } from "@/components/places/search-icons";
 import { abbreviateStreet } from "@/lib/utils/format";
@@ -24,6 +25,28 @@ interface PinRide {
   ride_time: string | null;
   distance_meters: number | null;
   description: string | null;
+  /** True when the viewer posted this ride. Server-derived (see
+   *  /api/rides/[id]) so no owner identity ever reaches the client. */
+  is_mine: boolean;
+}
+
+/** Submit button with an honest pending state. On success the server
+ *  action redirects into the new chat (this sheet unmounts); if the
+ *  form is still here, the send did not go through — so there is no
+ *  optimistic "Message sent" state, which would only ever show on
+ *  failure. */
+function SendButton() {
+  const { pending } = useFormStatus();
+  return (
+    <button
+      type="submit"
+      disabled={pending}
+      aria-disabled={pending}
+      className="flex min-h-6 shrink-0 items-center rounded-lg bg-white px-4 text-sm font-semibold text-black disabled:opacity-60"
+    >
+      {pending ? "Sending…" : "Send"}
+    </button>
+  );
 }
 
 /** Dotted 12h clock ("7.00 pm"), matching the pin pills. */
@@ -90,7 +113,6 @@ function openerFor(type: string): string {
 export function PinSheet({ id }: { id: string }) {
   const [ride, setRide] = useState<PinRide | null>(null);
   const [failed, setFailed] = useState(false);
-  const [sent, setSent] = useState(false);
   const [cardW] = useState(360);
 
   useEffect(() => {
@@ -101,7 +123,6 @@ export function PinSheet({ id }: { id: string }) {
         if (!live) return;
         if (data?.ride) {
           setRide(data.ride as PinRide);
-          setSent(false);
         } else setFailed(true);
       })
       .catch(() => {
@@ -167,17 +188,18 @@ export function PinSheet({ id }: { id: string }) {
         ) : null}
       </div>
       {ride ? (
-        sent ? (
+        ride.is_mine ? (
           <div
             role="status"
             className="glass-dark pointer-events-auto flex min-h-6 items-center justify-center rounded-[10px] p-2 opacity-90"
           >
-            <p className="text-[12px] text-white">Message sent</p>
+            <p className="text-[12px] text-white">
+              This is your post — share its link so others can message you.
+            </p>
           </div>
         ) : (
         <form
           action={startConversation}
-          onSubmit={() => setSent(true)}
           className="glass-dark pointer-events-auto flex items-center gap-2 rounded-[10px] p-2 opacity-90"
         >
           <input type="hidden" name="rideId" value={ride.id} />
@@ -192,12 +214,7 @@ export function PinSheet({ id }: { id: string }) {
           >
             {openerFor(ride.type)}
           </p>
-          <button
-            type="submit"
-            className="flex min-h-6 shrink-0 items-center rounded-lg bg-white px-4 text-sm font-semibold text-black"
-          >
-            Send
-          </button>
+          <SendButton />
         </form>
         )
       ) : null}

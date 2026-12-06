@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useState } from "react";
 import {
   changePassword,
   updateProfile,
@@ -8,6 +8,8 @@ import {
 } from "@/app/settings/actions";
 import { TextField } from "@/components/ui/text-field";
 import { SubmitButton } from "@/components/ui/submit-button";
+import { IconButton } from "@/components/ui/icon-button";
+import { GenderSelect } from "@/components/profile/gender-select";
 
 const emptyState: ProfileState = {};
 
@@ -49,38 +51,61 @@ export function ProfileDetails({
   dobDisplay,
   email,
   phone,
+  gender,
 }: {
   displayName: string;
   dob: string;
   dobDisplay: string;
   email: string;
   phone: string;
+  gender: string;
 }) {
   const [editing, setEditing] = useState(false);
   const [state, formAction] = useActionState(updateProfile, emptyState);
   const fe = state.fieldErrors;
 
+  // A successful save revalidates /settings, so fresh props arrive from
+  // the server. Flip back to view mode so the user sees the saved values
+  // instead of a stale open form.
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- closing the editor on save-success is the intended sync, not a render cascade
+    if (state.message) setEditing(false);
+  }, [state.message]);
+
+  // Uncontrolled inputs keep their DOM value after mount, so remount the
+  // form whenever the server props change — otherwise an edit started
+  // after a save would show pre-save text.
+  const formKey = `${displayName}|${dob}|${email}|${phone}|${gender}`;
+
   return (
-    <section aria-label="Profile details" className="card relative mt-4 p-5">
-      <button
-        type="button"
-        onClick={() => setEditing((v) => !v)}
-        aria-label={editing ? "Cancel editing" : "Edit profile"}
-        aria-expanded={editing}
-        className="absolute right-3 top-3 inline-flex min-h-11 min-w-11 items-center justify-center rounded-full text-muted hover:bg-white/10 hover:text-content"
-      >
-        <PencilIcon />
-      </button>
+    <section aria-label="Profile details" className="card relative mt-4">
+      <div className="absolute right-3 top-3">
+        <IconButton
+          label={editing ? "Cancel editing" : "Edit profile"}
+          onClick={() => setEditing((v) => !v)}
+          aria-expanded={editing}
+        >
+          <PencilIcon />
+        </IconButton>
+      </div>
 
       {!editing ? (
-        <dl className="grid grid-cols-2 gap-3 pr-10 text-sm">
+        <dl className="grid grid-cols-2 gap-3 pr-14 text-sm">
           <Detail label="Name" value={displayName} />
           <Detail label="Date of birth" value={dobDisplay} />
           <Detail label="Email" value={email || "—"} />
           <Detail label="Phone number" value={phone || "—"} />
+          <Detail
+            label="Gender"
+            value={gender === "female" ? "Female" : gender === "male" ? "Male" : "—"}
+          />
         </dl>
       ) : (
-        <form action={formAction} className="flex flex-col gap-3 pr-10">
+        <form
+          key={formKey}
+          action={formAction}
+          className="flex flex-col gap-3 pr-14"
+        >
           <TextField
             label="Name"
             name="displayName"
@@ -96,6 +121,7 @@ export function ProfileDetails({
             error={fe?.dob}
             required
           />
+          <GenderSelect compact defaultValue={gender} error={fe?.gender} />
           <TextField
             label="Email (optional)"
             name="email"
@@ -117,13 +143,20 @@ export function ProfileDetails({
             </p>
           ) : null}
           {state.message ? (
-            <p className="text-sm text-white" role="status">
+            <p className="text-sm text-content" role="status">
               {state.message}
             </p>
           ) : null}
           <SubmitButton pendingText="Saving…">Save changes</SubmitButton>
         </form>
       )}
+      {/* Success lives in view mode after the auto-close above; announcing
+          it outside the editing branch keeps it visible. */}
+      {!editing && state.message ? (
+        <p className="mt-3 pr-14 text-sm text-content" role="status">
+          {state.message}
+        </p>
+      ) : null}
     </section>
   );
 }
@@ -134,9 +167,14 @@ export function PasswordForm() {
   const fe = state.fieldErrors;
 
   return (
-    <section aria-label="Change password" className="card mt-3 p-5">
+    <section aria-label="Change password" className="card mt-3">
       <h2 className="text-sm font-semibold text-content">Change password</h2>
-      <form action={formAction} className="mt-3 flex flex-col gap-3">
+      {/* Remount on success so typed passwords clear out of the DOM. */}
+      <form
+        key={state.message ?? "password-form"}
+        action={formAction}
+        className="mt-3 flex flex-col gap-3"
+      >
         <TextField
           label="New password"
           name="newPassword"
@@ -159,7 +197,7 @@ export function PasswordForm() {
           </p>
         ) : null}
         {state.message ? (
-          <p className="text-sm text-white" role="status">
+          <p className="text-sm text-content" role="status">
             {state.message}
           </p>
         ) : null}

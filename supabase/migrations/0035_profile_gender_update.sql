@@ -11,9 +11,11 @@
 
 do $$
 begin
+  -- NOTE: column-level grants live in column_privileges, not
+  -- role_table_grants (which has no column_name).
   if not exists (
     select 1
-    from information_schema.role_table_grants
+    from information_schema.column_privileges
     where grantee = 'authenticated'
       and table_schema = 'public'
       and table_name = 'profiles'

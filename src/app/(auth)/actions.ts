@@ -112,13 +112,18 @@ export async function signUp(
       return { error: "An account with those details already exists." };
     }
     // Flapping Auth (e.g. a 500 with an empty message) must never render
-    // as raw "{}" — fall back to something a human can act on.
+    // as raw "{}" — fall back to something a human can act on. The code
+    // is temporary triage signal (rate-limit vs server vs network).
     const raw = error.message?.trim();
+    const code =
+      typeof (error as { status?: unknown }).status === "number"
+        ? (error as { status: number }).status
+        : "network";
     return {
       error:
         raw && raw !== "{}"
           ? raw
-          : "Couldn't create your account. Please try again.",
+          : `Couldn't create your account. Please try again. (code ${code})`,
     };
   }
 
@@ -171,7 +176,11 @@ export async function signIn(
     await new Promise((r) => setTimeout(r, 800));
   }
   if (signInError) {
-    return { error: "Invalid phone number or password." };
+    const code =
+      typeof (signInError as { status?: unknown }).status === "number"
+        ? (signInError as { status: number }).status
+        : "network";
+    return { error: `Invalid phone number or password. (code ${code})` };
   }
 
   revalidatePath("/", "layout");

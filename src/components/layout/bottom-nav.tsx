@@ -210,7 +210,7 @@ function FeedDock() {
 
   return (
     <>
-      <div className="fixed inset-x-0 bottom-0 z-[var(--z-chrome)] mx-auto w-full max-w-[480px] pb-[env(safe-area-inset-bottom)]">
+      <div className="fixed inset-x-0 bottom-0 z-[var(--z-chrome)] mx-auto w-full max-w-[480px] px-3 pb-[calc(0.75rem-4px+env(safe-area-inset-bottom))]">
         {(pathname === "/rides" || pathname === "/") ? (
           <span
             data-recenter
@@ -275,7 +275,7 @@ function FeedDock() {
         ) : null}
         <nav
           aria-label="Ride type"
-          className="glass-dark relative flex items-center justify-between rounded-none border-t border-white/15 px-2 py-1.5 opacity-90"
+          className="glass-dark relative flex items-center justify-between rounded-[var(--bar-radius)] border-t border-white/15 px-2 py-1.5 opacity-90"
         >
           {tab("get", <HailPersonIcon />, "Need ride")}
           {tab("offer", <SmileyCarIcon />, "Ride available")}

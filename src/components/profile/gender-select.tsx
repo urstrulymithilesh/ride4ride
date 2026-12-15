@@ -22,7 +22,6 @@ export function GenderSelect({
   const [value, setValue] = useState(defaultValue);
   return (
     <div className="flex flex-col gap-1.5">
-      <span className="text-sm font-medium text-content">Gender</span>
       <input type="hidden" name="gender" value={value} />
       <div className="flex gap-2" role="group" aria-label="Gender">
         {(["male", "female"] as const).map((g) => (
@@ -45,9 +44,7 @@ export function GenderSelect({
         <p className="text-xs text-danger" role="alert">
           {error}
         </p>
-      ) : (
-        <p className="text-xs text-muted">Picks your default avatar.</p>
-      )}
+      ) : null}
     </div>
   );
 }

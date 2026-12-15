@@ -41,6 +41,15 @@ export default async function SignInPage({
 
       <SignInForm redirectTo={redirectTo} initialError={initialError} />
 
+      <p className="text-center text-sm">
+        <Link
+          href={`/reset-password${rawRedirect ? `?redirectTo=${encodeURIComponent(redirectTo)}` : ""}`}
+          className="font-medium text-muted hover:text-content"
+        >
+          Forgot password?
+        </Link>
+      </p>
+
       <p className="text-center text-sm text-muted">
         New here?{" "}
         <Link

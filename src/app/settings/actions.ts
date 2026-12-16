@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getUser } from "@/lib/auth";
 import {
+  normalizePhone,
   validateDateOfBirth,
   type FieldErrors,
 } from "@/lib/validations/auth";
@@ -65,7 +66,13 @@ export async function updateProfile(
 
   const displayName = String(formData.get("displayName") ?? "").trim();
   const dob = String(formData.get("dob") ?? "").trim();
-  const phone = String(formData.get("phone") ?? "").trim();
+  const phoneRaw = String(formData.get("phone") ?? "").trim();
+  // Single canonical form everywhere: "+13312132113", "3312132113",
+  // "(331) 213-2113" and "1-331-213-2113" must all land on the same
+  // identity, or signup and login stop recognizing each other. Fall back
+  // to the raw value only when it can't be normalized (keeps short
+  // extensions etc. savable instead of wrongly rewritten).
+  const phone = phoneRaw ? (normalizePhone(phoneRaw) ?? phoneRaw) : "";
   const gender = String(formData.get("gender") ?? "")
     .trim()
     .toLowerCase();

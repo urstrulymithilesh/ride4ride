@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { startConversation } from "@/app/chat/actions";
 import { ChatIcon } from "@/components/places/search-icons";
+import { RouteTimeline } from "@/components/rides/route-timeline";
 import { abbreviateStreet } from "@/lib/utils/format";
 import {
   addDays,
@@ -171,19 +172,12 @@ export function PinSheet({ id }: { id: string }) {
         ) : null}
         {ride ? (
           <>
-            <div
+            <RouteTimeline
+              from={endLabel(ride.from_street, ride.from_city, ride.from_state)}
+              to={endLabel(ride.to_street, ride.to_city, ride.to_state)}
               title={`${endLabel(ride.from_street, ride.from_city, ride.from_state)} → ${endLabel(ride.to_street, ride.to_city, ride.to_state)}`}
-              className="grid grid-cols-[auto_1fr] gap-x-2 text-[12px] text-muted"
-            >
-              <span className="text-right">Pick Up :</span>
-              <span className="wrap-anywhere">
-                {endLabel(ride.from_street, ride.from_city, ride.from_state)}
-              </span>
-              <span className="text-right">Drop Off :</span>
-              <span className="wrap-anywhere">
-                {endLabel(ride.to_street, ride.to_city, ride.to_state)}
-              </span>
-            </div>
+              className="text-[12px] text-muted"
+            />
           </>
         ) : null}
       </div>

@@ -4,6 +4,7 @@ import { useActionState, useEffect, useRef, useState } from "react";
 import { createPortal, useFormStatus } from "react-dom";
 import { submitQuickPost } from "@/app/rides/actions";
 import { PlaceAutocomplete } from "@/components/places/place-autocomplete";
+import { RouteTimeline } from "@/components/rides/route-timeline";
 import { addDays } from "@/lib/pickup-tz";
 
 /**
@@ -885,12 +886,12 @@ export function QuickPost({
                             : "Anytime"}
                       </span>
                     </p>
-                    <div className="mt-1 grid grid-cols-[auto_1fr] gap-x-2 text-[10px] text-muted">
-                      <span className="text-right">Pick Up :</span>
-                      <span className="wrap-anywhere">{shortAddress(fromValue) || "…"}</span>
-                      <span className="text-right">Drop Off :</span>
-                      <span className="wrap-anywhere">{shortAddress(toValue) || "…"}</span>
-                    </div>
+                    <RouteTimeline
+                      from={shortAddress(fromValue) || "…"}
+                      to={shortAddress(toValue) || "…"}
+                      title={`${fromValue} → ${toValue}`}
+                      className="mt-1 text-[10px] text-muted"
+                    />
                   </div>
                   <fieldset className="rounded-2xl border border-white/15 px-3 pb-0.5 sm:pb-3">
                     <legend className="px-1 text-[11px] text-muted sm:text-xs">Note (optional)</legend>

@@ -95,6 +95,7 @@ body {
   color: var(--color-content);
   font-family: "Montserrat", system-ui, -apple-system, "Segoe UI", Arial,
     sans-serif;
+  letter-spacing: 0.6px;
   overflow-wrap: break-word;
   -webkit-text-size-adjust: 100%;
 }

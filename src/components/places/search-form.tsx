@@ -127,7 +127,7 @@ export function SearchForm({
           clearable
           disabled={locked}
           inputClassName={`h-[20px] w-full bg-transparent text-[16px] leading-[20px] text-white outline-none placeholder:text-white/50 focus:outline-none disabled:cursor-not-allowed ${
-            value ? "pl-[30px] pr-8" : "search-mag pl-[30px] pr-0 placeholder:text-[11px] placeholder:tracking-tighter"
+            value ? "pl-[30px] pr-8" : "search-mag pl-[30px] pr-0 placeholder:text-[11px]"
           } ${locked ? "opacity-40" : ""}`}
         />
       </div>
@@ -167,12 +167,12 @@ export function SearchForm({
           onClick={swap}
           disabled={!from.trim() && !to.trim()}
           aria-label="Swap pickup and drop off"
-          className="flex h-9 w-5 shrink-0 items-center justify-center rounded-full text-white/60 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+          className="flex h-9 w-10 shrink-0 items-center justify-center rounded-full text-white/60 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
         >
           <svg
-            width="16"
+            width="32"
             height="16"
-            viewBox="0 0 24 24"
+            viewBox="0 0 48 24"
             fill="none"
             stroke="currentColor"
             strokeWidth="2"
@@ -180,8 +180,8 @@ export function SearchForm({
             strokeLinejoin="round"
             aria-hidden="true"
           >
-            <path d="M7 8h11l-3-3" />
-            <path d="M17 16H6l3 3" />
+            <path d="M14 8h22l-6-3" />
+            <path d="M34 16H12l6 3" />
           </svg>
         </button>
         {field("to", to, "Drop off")}

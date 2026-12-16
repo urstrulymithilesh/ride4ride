@@ -1,4 +1,5 @@
 import { FitHeadline } from "@/components/rides/fit-headline";
+import { RouteTimeline } from "@/components/rides/route-timeline";
 import { abbreviateStreet, formatClockDots, formatMiles, formatPlace, formatPostedAt } from "@/lib/utils/format";
 
 /**
@@ -84,17 +85,8 @@ export function RideCard({
           ✈ {ride.from_airport}
         </p>
       ) : null}
-      <div className="mt-1.5 flex items-center gap-3">
-        <div className="min-w-0 flex-1 text-[13px] leading-snug text-content/80">
-          <p className="wrap-anywhere">
-            {ride.type === "offer" ? "From : " : "Pick up : "}
-            {fromLabel}
-          </p>
-          <p className="wrap-anywhere mt-1">
-            {ride.type === "offer" ? "To : " : "Drop off : "}
-            {toLabel}
-          </p>
-        </div>
+      <div className="mt-1.5 text-[13px] text-content/80">
+        <RouteTimeline from={fromLabel} to={toLabel} />
       </div>
       {/* Note box: free text, so same gate as names — signed-in only.
           Signed-out viewers get no box rather than a wrong one. */}

@@ -26,6 +26,20 @@ describe("normalizePhone", () => {
   it("passes explicit international numbers through", () => {
     expect(normalizePhone("+44 20 7946 0958")).toBe("+442079460958");
   });
+  it("treats +13312132113 and 3312132113 as the same number", () => {
+    const expected = "+13312132113";
+    for (const raw of [
+      "+13312132113",
+      "3312132113",
+      "(331) 213-2113",
+      "331-213-2113",
+      "1-331-213-2113",
+      "13312132113",
+      "+1 (331) 213-2113",
+    ]) {
+      expect(normalizePhone(raw)).toBe(expected);
+    }
+  });
   it("rejects non-numbers", () => {
     expect(normalizePhone("")).toBeNull();
     expect(normalizePhone("555-0148")).toBeNull();

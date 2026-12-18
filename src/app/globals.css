@@ -664,18 +664,6 @@ body.r4r-post-open .maplibregl-marker {
   transform-origin: top right;
 }
 
-/* Feed search fields: magnifier folded into the input background so the
-   single-pill bar needs no icon elements (the autocomplete boxes must
-   stay the row's direct children for full-bar dropdowns). Shown only
-   while the field is empty — the built-in clear X takes its place after
-   that. Icon sits left of the text, per the design. */
-.search-mag {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='rgba(255,255,255,0.5)' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='M20 20l-3.5-3.5'/%3E%3C/svg%3E");
-  background-size: 12px 12px;
-  background-repeat: no-repeat;
-  background-position: left 8px center;
-}
-
 /* Feed bar: some phone browsers (notably Firefox Mobile) paint their own
    dotted focus ring on form controls no matter what the shorthand says,
    so the longhands are stated explicitly. No visible focus change, by
@@ -692,6 +680,15 @@ body.r4r-post-open .maplibregl-marker {
   outline: none;
   outline-style: none;
   box-shadow: none;
+}
+/* Feed search clear X sits flush with the divider's right endpoint:
+   the button's right edge aligns to the field's right edge (the
+   divider spans the fields column — the clear button's default
+   right-3 inset would leave the icon floating left of the endpoint).
+   The 40px min-width tap area is preserved; only the icon shifts. */
+[data-feed-search] button[aria-label="Clear"] {
+  right: 0;
+  justify-content: flex-end;
 }
 .r4r-pin-drop {
   display: block;

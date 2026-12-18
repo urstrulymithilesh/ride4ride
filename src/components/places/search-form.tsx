@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { PlaceAutocomplete } from "@/components/places/place-autocomplete";
+import { SearchIcon } from "@/components/places/search-icons";
 
 /** Fired with `true` while a search field owns focus (its dropdown may
  *  cover the map's count pill). Same contract the chips used; rides-map
@@ -113,9 +114,24 @@ export function SearchForm({
   ) => {
     const locked = side === "to" && toLocked;
     return (
-      // flex-1 shares the bar evenly; the autocomplete anchors its
-      // dropdown to this wrapper (field width).
-      <div className="min-w-0 flex-1">
+      // Each field is a full-width 32px row; the 30px input pins toward
+      // the divider (bottom-aligned above, top-aligned below) so the
+      // placeholder sits close to the divider — flex alignment, which
+      // is deterministic in every browser. The magnifier sits
+      // permanently at the row's left edge, before the text; once
+      // there's a value the built-in clear X also appears at the
+      // right. The locked dim covers icon + text alike.
+      <div
+        className={`relative flex h-8 min-w-0 ${
+          side === "from" ? "items-end" : "items-start"
+        } ${locked ? "opacity-40" : ""}`}
+        onClick={(e) => {
+          // Clicks on the row strip outside the (shorter) input still
+          // focus it; clicks on the input/clear/dropdown pass through.
+          if (e.target === e.currentTarget)
+            e.currentTarget.querySelector("input")?.focus();
+        }}
+      >
         <PlaceAutocomplete
           value={value}
           onValueChange={(v) => change(side, v)}
@@ -126,10 +142,16 @@ export function SearchForm({
           onSubmit={(opt) => pick(side, opt)}
           clearable
           disabled={locked}
-          inputClassName={`h-[20px] w-full bg-transparent text-[16px] leading-[20px] text-white outline-none placeholder:text-white/50 focus:outline-none disabled:cursor-not-allowed ${
-            value ? "pl-[30px] pr-8" : "search-mag pl-[30px] pr-0 placeholder:text-[11px]"
-          } ${locked ? "opacity-40" : ""}`}
+          inputClassName="h-[30px] w-full bg-transparent pl-[28px] pr-10 text-[16px] leading-[20px] text-white outline-none placeholder:text-white/50 focus:outline-none disabled:cursor-not-allowed"
         />
+        <span
+          aria-hidden="true"
+          className={`pointer-events-none absolute left-0 -translate-y-1/2 text-white/40 ${
+              side === "from" ? "top-[17px]" : "top-[15px]"
+            }`}
+        >
+          <SearchIcon size={16} />
+        </span>
       </div>
     );
   };
@@ -155,24 +177,40 @@ export function SearchForm({
         }
       }}
     >
-      {/* Single bar to the exact spec: 570 wide, 60px gaps, 10/25
-          padding, 10px radius, near-black glass. Height = dock × 0.75
-          (dock measures 56, so 42 here — update together). Width caps
-          at the 480 app column. The dropdown anchors to this row,
-          full bar width. */}
-      <div data-dropdown-below className="flex h-[40px] w-[570px] max-w-full flex-row items-center justify-center gap-[2px] rounded-[10px] bg-black px-[5px] py-[10px] opacity-90 backdrop-blur-[12.5px]">
-        {field("from", from, "Pickup")}
+      {/* Stacked two-row bar: route dots on the left rail, hairline
+          divider between the rows, magnifiers at each row's left edge,
+          vertical swap at the far right. Rows are 32px; the rail's
+          14px top/bottom padding centers each 6px dot on its
+          row (same rail as RouteTimeline, shimmer included). Width
+          caps at the 480 app column. */}
+      <div
+        data-dropdown-below
+        className="flex w-[570px] max-w-full items-stretch rounded-[12px] border border-white/25 bg-black px-2"
+      >
+        <div
+          aria-hidden="true"
+          className="flex shrink-0 flex-col items-center pb-[14px] pt-[14px]"
+        >
+          <span className="r4r-route-dot size-1.5 rounded-full border border-white/50" />
+          <span className="r4r-route-line w-px flex-1 bg-white/25" />
+          <span className="r4r-route-dot r4r-route-dot-late size-1.5 rounded-full border border-white/50" />
+        </div>
+        <div className="ml-2 flex min-w-0 flex-1 flex-col">
+          {field("from", from, "Pickup")}
+          <div aria-hidden="true" className="h-[0.5px] bg-white/15" />
+          {field("to", to, "Drop off")}
+        </div>
         <button
           type="button"
           onClick={swap}
           disabled={!from.trim() && !to.trim()}
           aria-label="Swap pickup and drop off"
-          className="flex h-9 w-10 shrink-0 items-center justify-center rounded-full text-white/60 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+          className="flex w-9 shrink-0 items-center justify-center text-white/70 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
         >
           <svg
-            width="32"
-            height="16"
-            viewBox="0 0 48 24"
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"
             strokeWidth="2"
@@ -180,11 +218,12 @@ export function SearchForm({
             strokeLinejoin="round"
             aria-hidden="true"
           >
-            <path d="M14 8h22l-6-3" />
-            <path d="M34 16H12l6 3" />
+            <path d="M7 20V6" />
+            <path d="m3 10 4-4 4 4" />
+            <path d="M17 4v16" />
+            <path d="m13 16 4 4 4-4" />
           </svg>
         </button>
-        {field("to", to, "Drop off")}
       </div>
     </form>
   );

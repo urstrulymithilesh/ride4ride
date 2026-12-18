@@ -1,7 +1,7 @@
 "use client";
 
 import { createPortal } from "react-dom";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 import { useViewerLocation } from "@/components/location/location-context";
 import { haversineMiles } from "@/lib/geo";
@@ -311,6 +311,42 @@ export function PlaceAutocomplete({
     }
   };
 
+  // Keep the keyboard-highlighted option inside the scrollable list
+  // (the list caps at four visible rows; mouse/touch users scroll).
+  useEffect(() => {
+    if (!open || highlight < 0) return;
+    document
+      .getElementById(`${listboxId}-opt-${highlight}`)
+      ?.scrollIntoView({ block: "nearest" });
+  }, [highlight, open, listboxId]);
+
+  // Cap the list at exactly four visible rows: row heights vary
+  // (one-line vs two-line), so measure the first four rendered rows
+  // and size the scroll container to their sum (+ list padding and
+  // the sticky Mapbox footer when present). Anything beyond scrolls.
+  useLayoutEffect(() => {
+    if (!open) return;
+    const dd = dropRef.current;
+    if (!dd) return;
+    const rows = dd.querySelectorAll('[role="option"]');
+    if (rows.length === 0) return;
+    let h = 0;
+    for (let i = 0; i < Math.min(4, rows.length); i++)
+      h += (rows[i] as HTMLElement).offsetHeight;
+    const ul = dd.querySelector("ul");
+    const pad = ul
+      ? parseFloat(getComputedStyle(ul).paddingTop) +
+        parseFloat(getComputedStyle(ul).paddingBottom)
+      : 0;
+    const footer = dd.querySelector<HTMLElement>(":scope > p");
+    const mh = `${h + pad + (footer ? footer.offsetHeight : 0)}px`;
+    const apply = () => {
+      if (variant === "panel" && ul) ul.style.maxHeight = mh;
+      else dd.style.maxHeight = mh;
+    };
+    apply();
+  }, [open, options, variant]);
+
   // Clean single-line rows for the roomy surfaces (panel + wide).
   // Index in the key as well: even if two options ever render identical
   // text again, reconciliation stays correct.
@@ -319,7 +355,7 @@ export function PlaceAutocomplete({
       role="listbox"
       id={listboxId}
       aria-label={ariaLabel}
-      className="thin-scrollbar max-h-72 overflow-y-auto overscroll-contain py-2"
+      className="thin-scrollbar overflow-y-auto overscroll-contain py-2"
     >
       {options.map((opt, i) => (
         <li key={`${opt.kind}:${opt.title}:${opt.sub}:${i}`}>
@@ -533,10 +569,10 @@ const DropdownList = ({
     variant === "panel"
       ? "block border-t border-hairline"
       : surface === "soft"
-        ? "thin-scrollbar absolute top-full z-30 mt-[2px] block max-h-60 overflow-y-auto overscroll-contain rounded-xl border border-white/25 bg-app shadow-[0_18px_40px_-12px_rgba(0,0,0,0.7)]"
+        ? "thin-scrollbar absolute top-full z-30 mt-[2px] block overflow-y-auto overscroll-contain rounded-xl border border-white/25 bg-app shadow-[0_18px_40px_-12px_rgba(0,0,0,0.7)]"
         : portaled
-          ? "thin-scrollbar absolute z-30 block max-h-60 overflow-y-auto overscroll-contain rounded-xl border border-white/15 glass-dark"
-          : `thin-scrollbar absolute top-full z-30 ${listGapClassName} block max-h-60 overflow-y-auto overscroll-contain rounded-xl border border-white/15 glass-dark`;
+          ? "thin-scrollbar absolute z-30 block overflow-y-auto overscroll-contain rounded-xl border border-white/15 glass-dark"
+          : `thin-scrollbar absolute top-full z-30 ${listGapClassName} block overflow-y-auto overscroll-contain rounded-xl border border-white/15 glass-dark`;
   const node = (
     <span ref={ref} className={className}>
       {children}

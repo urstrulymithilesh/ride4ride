@@ -2,6 +2,28 @@
  * The X that clears a filled search field. One definition so the feed
  * search, popup, and picker can't drift in size or weight.
  */
+/**
+ * Magnifier for search fields (feed search bar). Same stroke language
+ * as ClearIcon so field icons can't drift apart.
+ */
+export function SearchIcon({ size = 18 }: { size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.5"
+      strokeLinecap="round"
+      aria-hidden="true"
+    >
+      <circle cx="11" cy="11" r="6" />
+      <path d="m20 20-3.5-3.5" />
+    </svg>
+  );
+}
+
 export function ClearIcon({ size = 16 }: { size?: number }) {
   return (
     <svg

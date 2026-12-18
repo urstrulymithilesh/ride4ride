@@ -25,6 +25,15 @@ export interface HistoryEntry {
 
 const STORAGE_KEY = "r4r-visual-editor";
 
+/** Dev chrome (grid, editor) belongs on the dev machine only. Phone
+ *  checks over LAN/Tailscale origins get a clean, production-like page;
+ *  ?edit=1 / ?grid=1 can still force it on explicitly. */
+export function isLocalHost(): boolean {
+  if (typeof window === "undefined") return false;
+  const h = window.location.hostname;
+  return h === "localhost" || h === "127.0.0.1" || h === "::1";
+}
+
 export function loadState(): EditorState | null {
   if (typeof window === "undefined") return null;
   try {

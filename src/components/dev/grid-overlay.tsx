@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { isLocalHost } from "./editor-utils";
 
 const KEY = "r4r-grid";
 const MAJOR = 100;
@@ -26,7 +27,7 @@ export function GridOverlay() {
       // fall through to the env check
     }
     return (
-      process.env.NODE_ENV === "development" ||
+      (process.env.NODE_ENV === "development" && isLocalHost()) ||
       (() => {
         try {
           return (

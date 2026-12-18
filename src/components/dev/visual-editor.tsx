@@ -10,6 +10,7 @@ import {
   saveState,
   applyEdits,
   getEditId,
+  isLocalHost,
   resetState,
 } from "./editor-utils";
 
@@ -18,7 +19,7 @@ export function VisualEditor() {
     if (typeof window === "undefined") return false;
     const isDev = process.env.NODE_ENV === "development";
     const forceEdit = new URL(window.location.href).searchParams.get("edit") === "1";
-    return isDev || forceEdit;
+    return forceEdit || (isDev && isLocalHost());
   });
   // Panel starts closed so the app (chat bubble, tabs, pins) stays
   // tappable in dev. Opening it enables click-to-select.

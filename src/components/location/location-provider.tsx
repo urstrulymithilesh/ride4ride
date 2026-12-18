@@ -108,8 +108,11 @@ export function LocationProvider({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
 
   const requestPosition = useCallback((silent = false) => {
-    if (!navigator.geolocation) {
-      setStatus("unsupported");
+    // Insecure origins (plain-HTTP LAN IPs) have no usable geolocation:
+    // browsers either hide the API or never answer it. Treat as
+    // unsupported instead of hanging on "checking" forever.
+    if (!navigator.geolocation || !window.isSecureContext) {
+      if (!silent) setStatus("unsupported");
       return;
     }
     // A silent refresh keeps the already-granted app visible; the button
@@ -159,7 +162,9 @@ export function LocationProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     let live = true;
     const unsupported =
-      typeof navigator === "undefined" || !navigator.geolocation;
+      typeof navigator === "undefined" ||
+      !navigator.geolocation ||
+      !window.isSecureContext;
     if (unsupported) {
       // Microtask, not a sync setState in the effect body — the lint rule
       // (and React's guidance) treats the latter as a cascading render.
@@ -395,15 +400,15 @@ export function LocationProvider({ children }: { children: React.ReactNode }) {
                   Checking location…
                 </p>
               ) : null}
-              {gateStatus !== "checking" ? (
-                <button
-                  type="button"
-                  onClick={() => setManualOpen(true)}
-                  className="mt-4 text-xs font-medium text-muted underline decoration-1 underline-offset-4 hover:text-content"
-                >
-                  Choose a city instead
-                </button>
-              ) : null}
+              {/* Always available, even mid-check: a manual city is the
+                  escape hatch if the browser never answers. */}
+              <button
+                type="button"
+                onClick={() => setManualOpen(true)}
+                className="mt-4 text-xs font-medium text-muted underline decoration-1 underline-offset-4 hover:text-content"
+              >
+                Choose a city instead
+              </button>
             </>
           )}
           <p className="mt-6 max-w-xs text-[11px] leading-relaxed text-faint">

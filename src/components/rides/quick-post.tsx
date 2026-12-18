@@ -4,6 +4,7 @@ import { useActionState, useEffect, useRef, useState } from "react";
 import { createPortal, useFormStatus } from "react-dom";
 import { submitQuickPost } from "@/app/rides/actions";
 import { PlaceAutocomplete } from "@/components/places/place-autocomplete";
+import { ClearIcon } from "@/components/places/search-icons";
 import { RouteTimeline } from "@/components/rides/route-timeline";
 import { addDays } from "@/lib/pickup-tz";
 
@@ -33,15 +34,33 @@ function deviceToday(): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
-function PostButton({ skippable }: { skippable: boolean }) {
+/** Continue/Back footer buttons share one style — Back mirrors Continue. */
+const FOOTER_BTN =
+  "min-h-11 flex-1 rounded-xl text-sm text-muted transition-[transform,color,opacity] duration-150 hover:text-content active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40";
+
+function BackButton({
+  onBack,
+  className = "",
+}: {
+  onBack: () => void;
+  className?: string;
+}) {
+  return (
+    <button type="button" onClick={onBack} className={`${FOOTER_BTN} ${className}`}>
+      ← Back
+    </button>
+  );
+}
+
+function PostButton() {
   const { pending } = useFormStatus();
   return (
     <button
       type="submit"
       disabled={pending}
-      className="min-h-11 w-full rounded-xl bg-white text-[15px] font-semibold text-black transition-[transform,opacity] duration-150 hover:opacity-90 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-12 sm:text-base"
+      className="min-h-11 flex-1 rounded-xl bg-white text-[15px] font-semibold text-black transition-[transform,opacity] duration-150 hover:opacity-90 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-12 sm:text-base"
     >
-      {pending ? "Posting…" : skippable ? "Skip & post" : "Post"}
+      {pending ? "Posting…" : "Post"}
     </button>
   );
 }
@@ -122,19 +141,6 @@ function LoopColumn({
         ))}
       </div>
     </div>
-  );
-}
-
-function BackArrow({ onBack }: { onBack: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onBack}
-      aria-label="Back"
-      className="inline-flex min-h-11 min-w-11 items-center text-5xl text-muted transition-[transform,color] duration-150 hover:text-content active:scale-95 active:text-white"
-    >
-      <span aria-hidden="true" className="leading-none">←</span>
-    </button>
   );
 }
 
@@ -375,18 +381,23 @@ function shortAddress(addr: string): string {
  * Stepped post wizard opened from the dock + button: mode → places →
  * timing → note. Single-choice steps advance on tap; the places step
  * continues when both addresses are long enough to geocode; the note
- * step posts. Back arrows walk back. The dock +/X toggle is the ONLY
- * way to close it — backdrop taps and navigation leave it open. A
- * successful post redirects behind it; the user closes via X.
+ * step posts. Footer Back (beside Continue/Post) walks back. The dock +/X
+ * toggle and the in-card X close it — backdrop taps and navigation
+ * leave it open. A successful post redirects behind it; the user
+ * closes via X.
  */
 export function QuickPost({
   initialDraft = null,
   onDone = null,
+  onClose = null,
 }: {
   initialDraft?: PostDraft | null;
   /** Called after a successful post instead of navigating away, so the
    *  host (the dock) can simply close the popup. */
   onDone?: (() => void) | null;
+  /** In-card X, shown on every step. The host closes the popup (and
+   *  clears any saved draft, same as the dock toggle). */
+  onClose?: (() => void) | null;
 }) {
   // Portal out of the dock: its -translate-x-1/2 wrapper traps fixed
   // descendants, so without this the overlay anchors to the little dock
@@ -501,17 +512,25 @@ export function QuickPost({
     }
   };
 
-  // While the post popup is open the feed chrome stands down: the
-  // filter chips and the recenter control hide, and return on close.
+  // While the post popup is open all feed chrome stands down — search
+  // bar, recenter, map credit, pin sheet, error card — and returns on
+  // close, leaving only the blurred map behind the backdrop. Map
+  // markers hide too, via the r4r-post-open body class (globals.css).
   // Mount/unmount maps exactly to open/close (the dock renders this only
   // when postOpen), so no event contract is needed.
   useEffect(() => {
-    const els = [...document.querySelectorAll("[data-feed-search],[data-recenter]")];
+    document.body.classList.add("r4r-post-open");
+    const els = [
+      ...document.querySelectorAll(
+        "[data-feed-search],[data-recenter],[data-map-credit],[data-pin-sheet],[data-feed-error]",
+      ),
+    ];
     const prev = els.map((el) => (el as HTMLElement).style.display);
     els.forEach((el) => {
       (el as HTMLElement).style.display = "none";
     });
     return () => {
+      document.body.classList.remove("r4r-post-open");
       els.forEach((el, i) => {
         (el as HTMLElement).style.display = prev[i] ?? "";
       });
@@ -556,20 +575,21 @@ export function QuickPost({
 
   if (!mounted) return null;
   return createPortal(
-    // z-30 sits BELOW the top bar and dock (both z-40), so both stay
-    // sharp and tappable. The dim + blur cover the FULL viewport on
+    // All feed chrome (search, dock, recenter, credit, pin sheet)
+    // hides while the form is open, so behind the dim + blur only
+    // the map remains. The dim + blur cover the FULL viewport on
     // purpose: a middle-only band left a sharp unblurred seam wherever
     // its edge missed the real bar heights. Padding reserves the bar
     // zones so the panel never slides under either one.
     <div className="pointer-events-none fixed inset-0 z-30">
       <div
         aria-hidden="true"
-        className="absolute inset-0 bg-black/60 backdrop-blur-md"
+        className="absolute inset-0 bg-black/60 backdrop-blur-[4px]"
       />
       <div className="pointer-events-auto absolute inset-0 overflow-y-auto px-4 py-[calc(1rem+env(safe-area-inset-top))] pb-[calc(1rem+env(safe-area-inset-bottom))] sm:px-6 sm:py-6">
         <div className="flex min-h-full">
           <div className="m-auto w-full max-w-[340px] sm:max-w-sm">
-            <div data-quickpost-panel className="animate-panel-in glass-dark relative overscroll-contain rounded-3xl border border-white/15 p-3 opacity-90 sm:p-6">
+            <div data-quickpost-panel className="animate-panel-in glass-dark relative overscroll-contain rounded-[18px] border border-white/15 px-4 pb-4 pt-2 opacity-85 sm:px-8 sm:pb-8 sm:pt-4">
             <form
               action={formAction}
               onSubmit={() => {
@@ -578,14 +598,22 @@ export function QuickPost({
               }}
               className="flex flex-col gap-2 sm:gap-4"
             >
-              <div className="flex items-center gap-1">
-                {step > 0 ? (
-                  <BackArrow onBack={() => setStep(step - 1)} />
-                ) : null}
-                <h2 className="text-left text-lg font-semibold text-content">
-                  New post
-                </h2>
-              </div>
+              {/* Negative margins pull the 44px header row up into the
+                  panel's top padding (tap target intact) so the card
+                  top sits tighter. */}
+              {onClose ? (
+                <div className="-my-2 flex items-center justify-between sm:-my-3">
+                  <span className="text-[12px] font-semibold text-white/50">New Post</span>
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    aria-label="Close"
+                    className="flex min-h-11 min-w-11 items-center justify-center text-muted transition-[transform,color] duration-150 hover:text-content active:scale-95 active:text-white"
+                  >
+                    <ClearIcon size={18} />
+                  </button>
+                </div>
+              ) : null}
               <input type="hidden" name="postMode" value={postMode ?? "need"} />
               <input type="hidden" name="timing" value={timing ?? "anytime"} />
               <input type="hidden" name="ride_time" value={rideTime24} />
@@ -627,8 +655,21 @@ export function QuickPost({
 
               {step === 1 ? (
                 <>
+                  {/* Route dots left of both search boxes; the rail's
+                      top/bottom padding centers each dot on its input. */}
+                  <div className="flex gap-2.5">
+                    <div
+                      aria-hidden="true"
+                      className="flex shrink-0 flex-col items-center pb-[11px] pt-[9px] sm:pb-[15px]"
+                    >
+                      <span className="r4r-route-dot size-1.5 rounded-full border border-white/50" />
+                      <span className="r4r-route-line w-px flex-1 bg-white/25" />
+                      <span className="r4r-route-dot r4r-route-dot-late size-1.5 rounded-full border border-white/50" />
+                    </div>
+                    <div
+                      className={`flex min-w-0 flex-1 flex-col ${postMode === "give" ? "gap-4" : "gap-2"}`}
+                    >
                   <fieldset className="rounded-lg border border-white/15 px-3 pb-0.5 sm:pb-1.5">
-                    <legend className="px-1 text-[8px] text-muted">{postMode === "give" ? "From" : "Pick up"}</legend>
                     {postMode === "give" ? (
                       <PlaceAutocomplete
                         name="from_address"
@@ -655,15 +696,16 @@ export function QuickPost({
                         ariaLabel="Pickup address"
                         source="address"
                         nearViewer
-                        inputClassName="input min-h-[22px] border-0 bg-transparent px-4 text-center text-base placeholder:truncate placeholder:text-[11px] sm:placeholder:text-xs"
+                        inputClassName="input min-h-[22px] border-0 bg-transparent px-4 text-center text-base placeholder:truncate placeholder:text-[10px]"
                       />
                     )}
                   </fieldset>
-                  <p className="my-1 text-center text-[11px] text-muted sm:text-xs">
-                    Don&apos;t worry, address information is kept private.
-                  </p>
+                  {postMode === "need" ? (
+                    <p className="my-1 text-center text-[8px] text-muted">
+                      Don&apos;t worry, address information is kept private.
+                    </p>
+                  ) : null}
                   <fieldset className="rounded-lg border border-white/15 px-3 pb-0.5 sm:pb-1.5">
-                    <legend className="px-1 text-[8px] text-muted">{postMode === "give" ? "To" : "Drop off"}</legend>
                     {postMode === "give" ? (
                       <PlaceAutocomplete
                         name="to_address"
@@ -689,18 +731,23 @@ export function QuickPost({
                         placeholder={addrPlaceholder}
                         ariaLabel="Drop-off address"
                         source="address"
-                        inputClassName="input min-h-[22px] border-0 bg-transparent px-4 text-center text-base placeholder:truncate placeholder:text-[11px] sm:placeholder:text-xs"
+                        inputClassName="input min-h-[22px] border-0 bg-transparent px-4 text-center text-base placeholder:truncate placeholder:text-[10px]"
                       />
                     )}
                   </fieldset>
-                  <button
-                    type="button"
-                    onClick={() => placesReady && setStep(2)}
-                    disabled={!placesReady}
-                    className="min-h-11 w-full rounded-xl text-sm text-muted transition-[transform,color,opacity] duration-150 hover:text-content active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    Continue →
-                  </button>
+                    </div>
+                  </div>
+                  <div className="flex gap-2">
+                    <BackButton onBack={() => setStep(0)} />
+                    <button
+                      type="button"
+                      onClick={() => placesReady && setStep(2)}
+                      disabled={!placesReady}
+                      className={FOOTER_BTN}
+                    >
+                      Continue →
+                    </button>
+                  </div>
                 </>
               ) : null}
 
@@ -747,16 +794,23 @@ export function QuickPost({
                         aria-label="Pick a date"
                         className="input min-h-11 w-full text-center [color-scheme:dark]"
                       />
-                      <button
-                        type="button"
-                        onClick={() => customDate && setStep(3)}
-                        disabled={!customDate}
-                        className="min-h-11 w-full rounded-xl text-sm text-muted transition-[transform,color,opacity] duration-150 hover:text-content active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40"
-                      >
-                        Continue →
-                      </button>
+                      <div className="flex gap-2">
+                        <BackButton onBack={() => setStep(1)} />
+                        <button
+                          type="button"
+                          onClick={() => customDate && setStep(3)}
+                          disabled={!customDate}
+                          className={FOOTER_BTN}
+                        >
+                          Continue →
+                        </button>
+                      </div>
                     </>
-                  ) : null}
+                  ) : (
+                    <div className="flex gap-2">
+                      <BackButton onBack={() => setStep(1)} />
+                    </div>
+                  )}
                 </>
               ) : null}
 
@@ -850,7 +904,10 @@ export function QuickPost({
                       </div>
                     ) : null}
                   </div>
-                  <PostButton skippable={noteValue.trim().length === 0} />
+                  <div className="flex gap-2">
+                    <BackButton onBack={() => setStep(2)} className="sm:min-h-12" />
+                    <PostButton />
+                  </div>
                 </>
               ) : null}
 
@@ -924,7 +981,10 @@ export function QuickPost({
                     </p>
                   ) : null}
 
-                  <PostButton skippable={noteValue.trim().length === 0} />
+                  <div className="flex gap-2">
+                    <BackButton onBack={() => setStep(3)} className="sm:min-h-12" />
+                    <PostButton />
+                  </div>
                 </>
               ) : null}
             </form>

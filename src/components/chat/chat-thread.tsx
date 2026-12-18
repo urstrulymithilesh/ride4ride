@@ -193,7 +193,7 @@ export function ChatThread({
   let lastDay = "";
 
   return (
-    <div className="flex flex-1 flex-col">
+    <div className="reveal flex flex-1 flex-col">
       {/* Messages (oldest -> newest) */}
       <div className="flex-1 space-y-3 py-4" aria-live="polite">
         {messages.length === 0 ? (

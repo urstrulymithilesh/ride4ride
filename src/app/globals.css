@@ -271,6 +271,62 @@ select {
     @apply rounded-2xl border border-hairline bg-app p-4;
   }
 
+  /* Skeleton loader blocks: static dim fill with a highlight band
+     sweeping across on a linear loop (constant motion). The sweep is
+     a compositor-only transform; the reduced-motion block above
+     freezes it, leaving the static fill. */
+  .skeleton {
+    position: relative;
+    overflow: hidden;
+    background: rgba(255, 255, 255, 0.06);
+  }
+  .skeleton::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      100deg,
+      transparent 20%,
+      rgba(255, 255, 255, 0.09) 50%,
+      transparent 80%
+    );
+    transform: translateX(-100%);
+    animation: r4r-skeleton-sweep 1.6s linear infinite;
+  }
+
+  /* Reveal-in on mount: short ease-out fade+rise that bridges a
+     skeleton/loading state into real content without teleporting.
+     transform/opacity only, so it stays on the compositor; the
+     reduced-motion block above makes it instant. Lists stagger
+     40ms per item, capped at 8. */
+  .reveal {
+    animation: r4r-reveal 240ms var(--ease-out) both;
+  }
+  .reveal-list > * {
+    animation: r4r-reveal 240ms var(--ease-out) both;
+  }
+  .reveal-list > *:nth-child(2) {
+    animation-delay: 40ms;
+  }
+  .reveal-list > *:nth-child(3) {
+    animation-delay: 80ms;
+  }
+  .reveal-list > *:nth-child(4) {
+    animation-delay: 120ms;
+  }
+  .reveal-list > *:nth-child(5) {
+    animation-delay: 160ms;
+  }
+  .reveal-list > *:nth-child(6) {
+    animation-delay: 200ms;
+  }
+  .reveal-list > *:nth-child(7) {
+    animation-delay: 240ms;
+  }
+  .reveal-list > *:nth-child(8) {
+    animation-delay: 280ms;
+  }
+
   /* Long strings (addresses, emails, links) wrap instead of overflowing. */
   .wrap-anywhere {
     overflow-wrap: anywhere;
@@ -389,6 +445,14 @@ select {
   display: none;
 }
 
+/* While the post form is open, map markers hide with the rest of the
+   chrome — pins, cluster pills and the viewer dot all go, leaving
+   only the blurred base map behind the backdrop. QuickPost's mount
+   effect toggles the body class. */
+body.r4r-post-open .maplibregl-marker {
+  display: none;
+}
+
 /* Viewer position: blue nav dot with a white ring. The blue breathes at
    the same 1.6s cadence as the post button; there is no halo — the dot
    itself is the pulse. */
@@ -435,6 +499,74 @@ select {
 }
 .r4r-plus-pulse {
   animation: r4r-plus-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes r4r-skeleton-sweep {
+  to {
+    transform: translateX(100%);
+  }
+}
+@keyframes r4r-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Route rail shimmer: one downward loop per cycle — the band enters
+   at the top dot (flash at ~20%), travels down the connector, flashes
+   the bottom dot (~60%), exits, pauses briefly parked below (last
+   20%, ~0.4s), then starts over. The band only ever travels downward:
+   the 300%-tall gradient keeps its bright core (34%–66%) outside the
+   visible window at both ends (p=0 shows fractions 0–33%, p=100%
+   shows 67–100%), so the loop reset is invisible and no upward motion
+   ever shows. The late dot's -0.8s delay is the 40% travel time
+   between dots. Percentage-based background-position because the
+   connector height is content-driven (flex-1), so the sweep adapts
+   to any line length. The reduced-motion block at the top
+   neutralizes this. */
+.r4r-route-line {
+  background-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    transparent 34%,
+    rgba(255, 255, 255, 0.85) 50%,
+    transparent 66%,
+    transparent 100%
+  );
+  background-size: 100% 300%;
+  animation: r4r-route-shimmer 2s linear infinite;
+}
+@keyframes r4r-route-shimmer {
+  0% {
+    background-position: 0 100%;
+  }
+  80%,
+  100% {
+    background-position: 0 0%;
+  }
+}
+.r4r-route-dot {
+  animation: r4r-route-dot-pulse 2s ease-in-out infinite;
+}
+.r4r-route-dot-late {
+  animation-delay: -0.8s;
+}
+@keyframes r4r-route-dot-pulse {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  20% {
+    opacity: 1;
+  }
+  30% {
+    opacity: 0.45;
+  }
 }
 
 /* Pin: black pill with a black teardrop below it, tip anchored on the

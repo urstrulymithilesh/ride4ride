@@ -22,9 +22,9 @@ export function RouteTimeline({
         aria-hidden="true"
         className="flex shrink-0 flex-col items-center pt-[calc(0.6875em-2px)] pb-[calc(0.6875em-2px)]"
       >
-        <span className="size-1.5 rounded-full border border-white/50" />
-        <span className="w-px flex-1 bg-white/25" />
-        <span className="size-1.5 rounded-full border border-white/50" />
+        <span className="r4r-route-dot size-1.5 rounded-full border border-white/50" />
+        <span className="r4r-route-line w-px flex-1 bg-white/25" />
+        <span className="r4r-route-dot r4r-route-dot-late size-1.5 rounded-full border border-white/50" />
       </div>
       <div className="flex min-w-0 flex-1 flex-col justify-between gap-2 py-px leading-snug">
         <p className="wrap-anywhere">

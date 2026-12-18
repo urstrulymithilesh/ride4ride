@@ -366,7 +366,7 @@ async function FeedInner({
         {ridesError ? (
           /* ERROR state — deliberately NOT the empty state. An empty board and
              a broken board mean opposite things and must never look alike. */
-          <div className="pointer-events-none fixed inset-x-0 bottom-[calc(9rem+env(safe-area-inset-bottom))] z-20 flex justify-center px-4">
+          <div data-feed-error className="pointer-events-none fixed inset-x-0 bottom-[calc(9rem+env(safe-area-inset-bottom))] z-20 flex justify-center px-4">
             <div
               role="alert"
               className="glass pointer-events-auto w-full max-w-sm rounded-2xl border border-danger/60 p-6 text-center"

@@ -5,6 +5,7 @@ import { useFormStatus } from "react-dom";
 import { startConversation } from "@/app/chat/actions";
 import { ChatIcon } from "@/components/places/search-icons";
 import { RouteTimeline } from "@/components/rides/route-timeline";
+import { PinSheetBodySkeleton } from "@/components/ui/skeleton";
 import { abbreviateStreet } from "@/lib/utils/format";
 import {
   addDays,
@@ -135,7 +136,7 @@ export function PinSheet({ id }: { id: string }) {
   }, [id]);
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 top-[136px] z-[var(--z-chrome)] mx-auto flex w-full max-w-[480px] justify-center px-3">
+    <div data-pin-sheet className="pointer-events-none fixed inset-x-0 top-[136px] z-[var(--z-chrome)] mx-auto flex w-full max-w-[480px] justify-center px-3">
       <div
         style={{ width: cardW }}
         className="flex max-w-[calc(100vw-24px)] flex-col gap-[2px]"
@@ -146,8 +147,11 @@ export function PinSheet({ id }: { id: string }) {
         data-sheet-card
         className="glass-dark pointer-events-auto max-h-[240px] w-full overflow-y-auto rounded-[10px] px-3 pt-3 pb-[12px] opacity-90"
       >
-        <div className="flex items-center gap-2">
+        <div className={`flex items-center gap-2 ${ride ? "reveal" : ""}`}>
           <p className="min-w-0 flex-1 text-[15px] font-semibold text-content">
+            {!ride && !failed ? (
+              <span aria-hidden="true" className="skeleton block h-[18px] w-2/3 rounded" />
+            ) : null}
             {ride ? (
               <>
                 <span
@@ -162,9 +166,7 @@ export function PinSheet({ id }: { id: string }) {
             ) : null}
           </p>
         </div>
-        {!ride && !failed ? (
-          <p className="mt-8 text-center text-xs text-faint">Loading…</p>
-        ) : null}
+        {!ride && !failed ? <PinSheetBodySkeleton /> : null}
         {failed ? (
           <p className="mt-8 text-center text-xs text-muted">
             Couldn&apos;t load this ride.
@@ -176,7 +178,7 @@ export function PinSheet({ id }: { id: string }) {
               from={endLabel(ride.from_street, ride.from_city, ride.from_state)}
               to={endLabel(ride.to_street, ride.to_city, ride.to_state)}
               title={`${endLabel(ride.from_street, ride.from_city, ride.from_state)} → ${endLabel(ride.to_street, ride.to_city, ride.to_state)}`}
-              className="text-[12px] text-muted"
+              className="reveal text-[12px] text-muted"
             />
           </>
         ) : null}
@@ -185,7 +187,7 @@ export function PinSheet({ id }: { id: string }) {
         ride.is_mine ? (
           <div
             role="status"
-            className="glass-dark pointer-events-auto flex min-h-6 items-center justify-center rounded-[10px] p-2 opacity-90"
+            className="reveal glass-dark pointer-events-auto flex min-h-6 items-center justify-center rounded-[10px] p-2 opacity-90"
           >
             <p className="text-[12px] text-white">
               This is your post — share its link so others can message you.
@@ -194,7 +196,7 @@ export function PinSheet({ id }: { id: string }) {
         ) : (
         <form
           action={startConversation}
-          className="glass-dark pointer-events-auto flex items-center gap-2 rounded-[10px] p-2 opacity-90"
+          className="reveal glass-dark pointer-events-auto flex items-center gap-2 rounded-[10px] p-2 opacity-90"
         >
           <input type="hidden" name="rideId" value={ride.id} />
           <input type="hidden" name="body" value={openerFor(ride.type)} />

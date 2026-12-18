@@ -62,7 +62,7 @@ export default async function AdminPage() {
         </h1>
         <span aria-hidden="true" className="block h-11 w-11 shrink-0" />
       </div>
-      <p className="mt-1 mb-4 text-sm text-muted">
+      <p className="reveal mt-1 mb-4 text-sm text-muted">
         {openCount} open · {list.length} total
       </p>
 
@@ -71,7 +71,7 @@ export default async function AdminPage() {
           No reports.
         </p>
       ) : (
-        <ul className="space-y-3">
+        <ul className="reveal-list space-y-3">
           {list.map((r) => {
             const reporter = profileMap.get(r.reporter_id);
             const targetUser = r.target_user_id

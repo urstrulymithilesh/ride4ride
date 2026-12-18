@@ -76,7 +76,7 @@ export default async function AccountPage() {
         }
       />
 
-      <div className="mt-4 flex items-start gap-4">
+      <div className="reveal mt-4 flex items-start gap-4">
         <div className="flex shrink-0 flex-col items-center gap-2">
           <Avatar gender={profile.gender} size={60} />
         </div>
@@ -96,7 +96,7 @@ export default async function AccountPage() {
         className="mt-4 h-px bg-white/10"
       />
 
-      <nav aria-label="Account" className="mt-4 flex flex-col gap-1">
+      <nav aria-label="Account" className="reveal-list mt-4 flex flex-col gap-1">
         <Link href="/posts" className={row}>
           My posts
         </Link>

@@ -90,7 +90,7 @@ export function ChatList({
   );
 
   return (
-    <ul className="mt-4 flex flex-col gap-2">
+    <ul className="reveal-list mt-4 flex flex-col gap-2">
       {sorted.map((c) => {
         const preview = previewText(c);
         const when = c.lastAt ? (formatActiveAgo(c.lastAt) ?? formatPostedAt(c.lastAt)) : null;

@@ -45,7 +45,7 @@ export default async function MyPostsPage() {
       {list.length === 0 ? (
         <EmptyState title="No active posts right now." />
       ) : (
-        <ul className="mt-4 flex flex-col gap-3 pb-8">
+        <ul className="reveal-list mt-4 flex flex-col gap-3 pb-8">
           {list.map((r) => (
             <li key={r.id}>
               <RideCard ride={r} signedIn />

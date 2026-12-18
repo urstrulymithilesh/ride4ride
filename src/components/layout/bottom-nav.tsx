@@ -210,7 +210,11 @@ function FeedDock() {
 
   return (
     <>
-      <div className="fixed inset-x-0 bottom-0 z-[var(--z-chrome)] mx-auto w-full max-w-[480px] px-3 pb-[calc(0.75rem-4px+env(safe-area-inset-bottom))]">
+      {/* Dock stands down while the post form is open: the card has its
+          own X and Back nav, so the dock would only duplicate them. */}
+      <div
+        className={`fixed inset-x-0 bottom-0 z-[var(--z-chrome)] mx-auto w-full max-w-[480px] px-3 pb-[calc(0.75rem-4px+env(safe-area-inset-bottom))] ${postOpen ? "hidden" : ""}`}
+      >
         {(pathname === "/rides" || pathname === "/") ? (
           <span
             data-recenter
@@ -324,6 +328,7 @@ function FeedDock() {
           key={postDraft ? "draft" : "new"}
           initialDraft={postDraft}
           onDone={closePost}
+          onClose={closePost}
         />
       ) : null}
     </>

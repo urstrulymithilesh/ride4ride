@@ -78,7 +78,7 @@ export function ProfileDetails({
   const formKey = `${displayName}|${dob}|${email}|${phone}|${gender}`;
 
   return (
-    <section aria-label="Profile details" className="card relative mt-4">
+    <section aria-label="Profile details" className="reveal card relative mt-4">
       <div className="absolute right-3 top-3">
         <IconButton
           label={editing ? "Cancel editing" : "Edit profile"}
@@ -167,7 +167,7 @@ export function PasswordForm() {
   const fe = state.fieldErrors;
 
   return (
-    <section aria-label="Change password" className="card mt-3">
+    <section aria-label="Change password" className="reveal card mt-3">
       <h2 className="text-sm font-semibold text-content">Change password</h2>
       {/* Remount on success so typed passwords clear out of the DOM. */}
       <form

@@ -26,9 +26,6 @@ export default async function ProfilePage() {
   return (
     <main className="mx-auto w-full max-w-xl flex-1 px-5 py-4">
       <PageHeader title="Settings" backFallback="/" />
-      <p className="mt-1 text-sm text-muted">
-        Logged in as {profile.display_name}.
-      </p>
 
       <ProfileDetails
         displayName={profile.display_name}
@@ -43,7 +40,7 @@ export default async function ProfilePage() {
 
       <section
         aria-label="Delete account"
-        className="card mt-6 border-danger/60"
+        className="reveal card mt-6 border-danger/60"
       >
         <h2 className="text-[15px] font-semibold text-danger">
           Delete account

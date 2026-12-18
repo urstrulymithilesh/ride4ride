@@ -9,6 +9,7 @@ import type { MapRide } from "@/lib/ride-map";
 import { CAR_GLYPH_PATH } from "@/lib/marker-art";
 import { RECENTER_EVENT } from "@/components/places/search-form";
 import { PinSheet } from "@/components/rides/pin-sheet";
+import { Skeleton } from "@/components/ui/skeleton";
 import { applyMapTheme } from "@/lib/map-theme";
 import { useViewerLocation } from "@/components/location/location-context";
 
@@ -631,7 +632,7 @@ export function RidesMap({
     <div
       className={`fixed inset-y-0 inset-x-0 z-0 mx-auto w-full max-w-[480px] overflow-hidden bg-app ${
         interactive ? "" : "pointer-events-none"
-      }`}
+      } ${ready ? "reveal" : ""}`}
     >
       <div
         ref={containerRef}
@@ -640,8 +641,15 @@ export function RidesMap({
         className="r4r-map absolute inset-0 z-0"
       />
       {!ready && !failed ? (
-        <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-app/90 backdrop-blur-2xl">
-          <p className="text-xs text-faint">Loading map…</p>
+        <div className="reveal pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-app/90 backdrop-blur-2xl">
+          <span className="sr-only" role="status">
+            Loading map…
+          </span>
+          <div aria-hidden="true" className="flex flex-col items-center gap-3">
+            <Skeleton className="h-3 w-40" />
+            <Skeleton className="h-3 w-28" />
+            <Skeleton className="h-3 w-32" />
+          </div>
         </div>
       ) : null}
       {failed ? (

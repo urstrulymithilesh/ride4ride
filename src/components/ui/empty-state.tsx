@@ -23,8 +23,8 @@ export function EmptyState({
       role={tone === "danger" ? "alert" : "status"}
       className={
         tone === "danger"
-          ? "card mt-4 border-danger bg-transparent p-8 text-center"
-          : "card mt-16 border-dashed bg-transparent p-8 text-center"
+          ? "reveal card mt-4 border-danger bg-transparent p-8 text-center"
+          : "reveal card mt-16 border-dashed bg-transparent p-8 text-center"
       }
     >
       <p className="text-sm font-semibold text-content">{title}</p>

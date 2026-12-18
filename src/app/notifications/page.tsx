@@ -21,7 +21,7 @@ export default async function NotificationPage() {
         </h1>
         <span aria-hidden="true" className="block h-11 w-11 shrink-0" />
       </div>
-      <div className="card mt-4 space-y-4 p-5 text-sm leading-6 text-muted">
+      <div className="reveal card mt-4 space-y-4 p-5 text-sm leading-6 text-muted">
         <section>
           <h2 className="font-semibold text-content">Expiry reminders</h2>
           <p className="mt-1">

@@ -1,0 +1,25 @@
+import {
+  ChatRowSkeleton,
+  PageHeaderSkeleton,
+} from "@/components/ui/skeleton";
+
+/** Chat inbox route-loading fallback: left header + conversation rows. */
+export default function Loading() {
+  return (
+    <main
+      role="status"
+      aria-live="polite"
+      className="w-full flex-1 px-5 py-4"
+    >
+      <span className="sr-only">Loading…</span>
+      <PageHeaderSkeleton align="left" />
+      <ul className="mt-4 flex flex-col gap-2">
+        {[0, 1, 2, 3, 4].map((i) => (
+          <li key={i}>
+            <ChatRowSkeleton />
+          </li>
+        ))}
+      </ul>
+    </main>
+  );
+}

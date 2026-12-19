@@ -1,8 +1,14 @@
--- Ride4Ride — proof: wanted_routes accepts anonymous rows without leaking
--- them, and cannot be claimed from the client.
+-- Ride4Ride — proof: wanted_routes is closed to client writes (0037)
+-- and existing rows stay owner-readable without leaking.
 --
--- Run in the Supabase SQL Editor AFTER 0010_wanted_routes.sql.
+-- Run in the Supabase SQL Editor AFTER 0037_close_wanted_routes.sql.
 -- Every SELECT prints PASS or FAIL. All seven must read PASS.
+--
+-- History: 0010/0012 let anon insert unowned rows; the feature was
+-- then removed from the app and 0037 revoked insert/update/delete
+-- from anon + authenticated and dropped the insert policies. Tests
+-- 1-2 therefore assert DENIAL (permission denied), and test 5
+-- expects the same for UPDATE rather than a zero-row policy miss.
 --
 -- Uses set_config('request.jwt.claims') to impersonate roles the way the
 -- existing RLS proofs in this directory do. Wrapped in a rollback.
@@ -23,27 +29,34 @@ create temporary table _actors on commit drop as
 -- user ids that the proof itself supplies to the roles under test.
 grant select on _actors to anon, authenticated;
 
--- ---- 1. ANON may insert an unowned row ------------------------------
+-- ---- 1. ANON may NOT insert an unowned row (closed by 0037) ----------
 -- IMPORTANT: `set role anon` alone is NOT what a real request looks like.
 -- PostgREST sets request.jwt.claims from the bearer token, and the anon
--- KEY is itself a JWT carrying {"role":"anon"} and NO "sub" claim. An
--- earlier version of this file left the claims unset, which made the test
--- pass against a policy that rejected every real anonymous insert in
--- production (fixed in 0012). Reproduce the real shape: anon role, claims
--- present, sub absent.
+-- KEY is itself a JWT carrying {"role":"anon"} and NO "sub" claim.
+-- Reproduce the real shape: anon role, claims present, sub absent.
+-- Since 0037 the INSERT grant itself is revoked, so the denial arrives
+-- as permission denied before RLS is even consulted.
 set local role anon;
 select set_config(
   'request.jwt.claims',
   json_build_object('role', 'anon', 'iss', 'supabase')::text,
   true);
 
-insert into public.wanted_routes (
-  from_city, from_state, to_city, to_state,
-  date_window_start, date_window_end, role_wanted, created_by
-) values ('Chicago','IL','Naperville','IL',
-          current_date, current_date + 3, 'get', null);
+do $$
+begin
+  begin
+    insert into public.wanted_routes (
+      from_city, from_state, to_city, to_state,
+      date_window_start, date_window_end, role_wanted, created_by
+    ) values ('Chicago','IL','Naperville','IL',
+              current_date, current_date + 3, 'get', null);
+    raise exception 'FAIL: anon inserted an unowned row after 0037';
+  exception when insufficient_privilege then
+    null; -- expected: 0037 revoked the INSERT grant
+  end;
+end$$;
 
-select 'PASS' as test_1_anon_can_insert_unowned_row;
+select 'PASS' as test_1_anon_insert_closed;
 
 -- ---- 2. ANON may NOT insert a row owned by someone else --------------
 do $$
@@ -74,7 +87,15 @@ select case when count(*) = 0 then 'PASS' else 'FAIL' end
   from public.wanted_routes;
 
 -- ---- 4. An authenticated user cannot read UNOWNED rows ---------------
+-- Seed one unowned row as postgres (test 1's anon insert is denied
+-- post-0037, so without this the assertion below would pass vacuously).
 reset role;
+insert into public.wanted_routes (
+  from_city, from_state, to_city, to_state,
+  date_window_start, date_window_end, role_wanted, created_by
+) values ('Chicago','IL','Joliet','IL',
+          current_date, current_date + 2, 'get', null);
+
 set local role authenticated;
 select set_config(
   'request.jwt.claims',
@@ -88,18 +109,28 @@ select case when count(*) = 0 then 'PASS' else 'FAIL' end
  where created_by is null;
 
 -- ---- 5. An authenticated user CANNOT claim an unowned row ------------
--- There is no UPDATE policy at all, so this must affect zero rows.
--- Without that, any signed-in user could claim any unclaimed row.
-with attempt as (
-  update public.wanted_routes
-     set created_by = (select id from _actors where n = 1)
-   where created_by is null
-  returning 1
-)
-select case when count(*) = 0 then 'PASS' else 'FAIL' end
-         as test_5_client_cannot_claim,
-       count(*) as rows_claimed
-  from attempt;
+-- There is no UPDATE policy, and 0037 revoked the UPDATE grant, so the
+-- attempt is refused outright (permission denied) — either way, no row
+-- can be claimed from the client.
+do $$
+declare v_actor uuid;
+  n int;
+begin
+  select id into v_actor from _actors where n = 1;
+  begin
+    update public.wanted_routes
+       set created_by = v_actor
+     where created_by is null;
+    get diagnostics n = row_count;
+    if n > 0 then
+      raise exception 'FAIL: authenticated user claimed an unowned row';
+    end if;
+  exception when insufficient_privilege then
+    null; -- expected: 0037 revoked the UPDATE grant
+  end;
+end$$;
+
+select 'PASS' as test_5_client_cannot_claim;
 
 -- ---- 6. A user reads their OWN rows and nobody else's ----------------
 reset role;

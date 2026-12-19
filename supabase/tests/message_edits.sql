@@ -10,8 +10,8 @@ begin;
 insert into public.conversations (id, ride_id, participant_one, participant_two, auto_delete_at)
 values (
   'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee', null,
-  '11111111-1111-1111-1111-111111111111',
-  '22222222-2222-2222-2222-222222222222',
+  '00000000-0000-0000-0000-00000000000a',
+  '00000000-0000-0000-0000-00000000000b',
   now() + interval '1 day'
 )
 on conflict (id) do nothing;
@@ -20,7 +20,7 @@ insert into public.messages (id, conversation_id, sender_id, body)
 values (
   'ffffffff-ffff-ffff-ffff-ffffffffffff',
   'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee',
-  '11111111-1111-1111-1111-111111111111',
+  '00000000-0000-0000-0000-00000000000a',
   'original'
 )
 on conflict (id) do nothing;
@@ -30,7 +30,7 @@ do $$
 begin
   set local role authenticated;
   perform set_config('request.jwt.claims',
-    '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}', true);
+    '{"sub":"00000000-0000-0000-0000-00000000000a","role":"authenticated"}', true);
   update public.messages set body = 'edited by sender'
    where id = 'ffffffff-ffff-ffff-ffff-ffffffffffff';
   reset role;
@@ -51,7 +51,7 @@ declare
 begin
   set local role authenticated;
   perform set_config('request.jwt.claims',
-    '{"sub":"22222222-2222-2222-2222-222222222222","role":"authenticated"}', true);
+    '{"sub":"00000000-0000-0000-0000-00000000000b","role":"authenticated"}', true);
   update public.messages set body = 'hijacked'
    where id = 'ffffffff-ffff-ffff-ffff-ffffffffffff';
   get diagnostics n = row_count;
@@ -71,7 +71,7 @@ do $$
 begin
   set local role authenticated;
   perform set_config('request.jwt.claims',
-    '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}', true);
+    '{"sub":"00000000-0000-0000-0000-00000000000a","role":"authenticated"}', true);
   begin
     update public.messages
        set conversation_id = 'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee'

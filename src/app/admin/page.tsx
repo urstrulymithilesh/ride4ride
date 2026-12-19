@@ -5,7 +5,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { formatPlace } from "@/lib/utils/format";
 import { setReportStatus, takedownRide, banUser, unbanUser } from "./actions";
 import type { Report } from "@/types";
-import { BackButton } from "@/components/ui/back-button";
+import { PageHeader } from "@/components/ui/page-header";
+import { EmptyState } from "@/components/ui/empty-state";
 
 export const metadata: Metadata = { title: "Admin · reports", robots: { index: false } };
 
@@ -54,22 +55,14 @@ export default async function AdminPage() {
   const openCount = list.filter((r) => r.status === "open").length;
 
   return (
-    <main className="w-full flex-1 px-5 py-4">
-      <div className="flex items-center gap-3">
-        <BackButton fallback="/" />
-        <h1 className="flex-1 text-center text-[17px] font-semibold text-content">
-          Reports
-        </h1>
-        <span aria-hidden="true" className="block h-11 w-11 shrink-0" />
-      </div>
+    <main className="mx-auto w-full max-w-xl flex-1 px-5 py-4">
+      <PageHeader title="Reports" backFallback="/" />
       <p className="reveal mt-1 mb-4 text-sm text-muted">
         {openCount} open · {list.length} total
       </p>
 
       {list.length === 0 ? (
-        <p className="card border border-dashed border-hairline bg-transparent p-8 text-center text-sm text-muted">
-          No reports.
-        </p>
+        <EmptyState title="No reports." />
       ) : (
         <ul className="reveal-list space-y-3">
           {list.map((r) => {

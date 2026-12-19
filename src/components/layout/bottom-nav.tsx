@@ -59,9 +59,10 @@ function isProfilePath(pathname: string): boolean {
 }
 
 /**
- * Dock: one glass bar with hail | car | + | chats | profile.
- * The + straddles the top edge. The profile slot links to /account.
- * Tabs preserve every other search param (mirroring the
+ * Sticky bottom nav: one flush glass bar with hail | car | chats |
+ * profile, each in an equal quarter so icons space evenly edge to
+ * edge. The + post button floats top-right above the bar, recenter
+ * top-left. Tabs preserve every other search param (mirroring the
  * page's hrefWith defaults), so switching type never clears filters.
  */
 function FeedDock() {
@@ -195,7 +196,7 @@ function FeedDock() {
         href={qs ? `${href}?${qs}` : href}
         aria-current={isActive ? "page" : undefined}
         aria-label={name}
-        className={`flex min-h-10 min-w-0 flex-1 items-center justify-center rounded-full [text-shadow:0_1px_2px_rgba(0,0,0,0.6)] ${
+        className={`flex min-h-12 min-w-0 flex-1 items-center justify-center rounded-full [text-shadow:0_1px_2px_rgba(0,0,0,0.6)] ${
           isActive ? "text-white" : "text-white/40 hover:text-content"
         }`}
       >
@@ -211,15 +212,27 @@ function FeedDock() {
   return (
     <>
       {/* Dock stands down while the post form is open: the card has its
-          own X and Back nav, so the dock would only duplicate them. */}
+          own X and Back nav, so the dock would only duplicate them.
+          Fixed to the viewport bottom on every device; the safe-area
+          padding lives on the glass nav itself (below) so its fill
+          reaches the physical bottom edge — padding on this wrapper
+          would leave a transparent strip under the dock on notch /
+          home-indicator devices. */}
       <div
-        className={`fixed inset-x-0 bottom-0 z-[var(--z-chrome)] mx-auto w-full max-w-[480px] px-3 pb-[calc(0.75rem-4px+env(safe-area-inset-bottom))] ${postOpen ? "hidden" : ""}`}
+        className={`fixed inset-x-0 bottom-0 z-[var(--z-chrome)] mx-auto w-full max-w-[480px] ${postOpen ? "hidden" : ""}`}
       >
-        {(pathname === "/rides" || pathname === "/") ? (
+        {/* Recenter belongs to the hail map only; /rides is a list
+            board with no map to recenter. Stacked directly above the
+            + button, centred on it (51px from the right edge) with a
+            24px gap: + top sits 87px above the dock top, so the 38px
+            visual starts 149px above it. The hit area is 44px (the
+            wrapper/button below, centre unchanged) so the tap target
+            meets the 44px guideline without growing the circle. */}
+        {pathname === "/" ? (
           <span
             data-recenter
-            style={{ top: "-70px" }}
-            className="absolute right-[32px] z-[var(--z-chat)] flex h-[38px] w-[38px] items-center justify-center"
+            style={{ top: "-152px" }}
+            className="absolute right-[29px] z-[var(--z-chat)] flex h-11 w-11 items-center justify-center"
           >
             <button
               type="button"
@@ -259,8 +272,9 @@ function FeedDock() {
               });
             }}
             aria-label="Recenter map on my location"
-            className="glass-dark flex h-[38px] w-[38px] items-center justify-center rounded-full text-white opacity-90"
+            className="flex h-11 w-11 items-center justify-center rounded-full text-black transition-transform duration-150 active:scale-95"
           >
+            <span className="flex h-[38px] w-[38px] items-center justify-center rounded-full bg-white opacity-90 shadow-[0_2px_8px_rgba(0,0,0,0.18),0_10px_28px_rgba(0,0,0,0.28)]">
             <svg
               width="20"
               height="20"
@@ -274,40 +288,47 @@ function FeedDock() {
             >
               <path d="M20.2 2.8Q21.5 2.3 21 3.6L12.9 20.6Q12.4 21.4 12 20.6V12.4Q12 11.9 11.5 11.9H3.4Q2.6 11.9 2.6 11.1V10.9Q2.6 10.4 3.2 10.2Z" transform="translate(-0.05 0.55)" />
             </svg>
+            </span>
             </button>
           </span>
         ) : null}
+        {/* Post button sits where recenter used to be (top-right above
+            the dock), centered on the old recenter spot: 51px from the
+            right edge, center 51px above the dock top. Feeds only —
+            posting starts from the ride boards, not chat/account. */}
+        {isFeed ? (
+        <span
+          style={{ top: "-87px" }}
+          className="absolute right-[15px] z-[var(--z-chat)] flex items-center justify-center"
+        >
+          <button
+            type="button"
+            onClick={() => (postOpen ? closePost() : setPostOpen(true))}
+            aria-label={postOpen ? "Close" : "Post a ride"}
+            aria-expanded={postOpen}
+            aria-haspopup="dialog"
+            className="r4r-plus-pulse flex h-[72px] w-[72px] items-center justify-center rounded-full bg-white text-black shadow-[0_2px_8px_rgba(0,0,0,0.18),0_10px_28px_rgba(0,0,0,0.28)] transition-transform duration-150 active:scale-95"
+          >
+            <span
+              aria-hidden="true"
+              className={`flex transition-transform duration-200 ${postOpen ? "rotate-45" : ""}`}
+            >
+              <PlusIcon />
+            </span>
+          </button>
+        </span>
+        ) : null}
         <nav
           aria-label="Ride type"
-          className="glass-dark relative flex items-center justify-between rounded-[var(--bar-radius)] border-t border-white/15 px-2 py-1.5 opacity-90"
+          className="glass-dark relative flex items-center justify-between rounded-none border-t border-white/15 px-2 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom,0px))] opacity-90"
         >
           {tab("get", <HailPersonIcon />, "Need ride")}
           {tab("offer", <SmileyCarIcon />, "Ride available")}
-          <span className="flex min-h-10 flex-1 items-center justify-center">
-            <button
-              type="button"
-              onClick={() => (postOpen ? closePost() : setPostOpen(true))}
-              aria-label={postOpen ? "Close" : "Post a ride"}
-              aria-expanded={postOpen}
-              aria-haspopup="dialog"
-              // Absolute against the nav: bottom edge sits exactly on the
-              // dock's bottom edge, top straddles above it. The empty
-              // span reserves the middle slot's width.
-              className="r4r-plus-pulse absolute bottom-[2px] left-1/2 flex h-[72px] w-[72px] -translate-x-1/2 items-center justify-center rounded-full bg-primary text-black shadow-[0_8px_24px_-6px_rgba(0,0,0,0.45)] transition-transform duration-150 active:scale-95"
-            >
-              <span
-                aria-hidden="true"
-                className={`flex transition-transform duration-200 ${postOpen ? "rotate-45" : ""}`}
-              >
-                <PlusIcon />
-              </span>
-            </button>
-          </span>
           <Link
             href="/chat"
             aria-label="Chats"
             aria-current={isMessages ? "page" : undefined}
-            className={`relative flex min-h-10 min-w-0 flex-1 items-center justify-center rounded-full ${
+            className={`relative flex min-h-12 min-w-0 flex-1 items-center justify-center rounded-full ${
               isMessages ? "text-white" : "text-white/40 hover:text-content"
             }`}
           >
@@ -354,9 +375,10 @@ function BottomNavInner() {
 }
 
 /**
- * Bottom chrome: one glass bar on the feeds, the chat list, and profiles —
- * hail | car | + | chats | profile — with the + straddling the top
- * edge. Everywhere else the page owns a top-left back button instead.
+ * Bottom chrome: sticky flush glass bar on the feeds, the chat list,
+ * and the account page — hail | car | chats | profile in equal
+ * quarters, with + floating top-right and recenter top-left above it.
+ * Everywhere else the page owns a top-left back button instead.
  */
 export function BottomNav() {
   return (

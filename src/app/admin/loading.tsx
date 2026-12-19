@@ -9,7 +9,7 @@ export default function Loading() {
     <main
       role="status"
       aria-live="polite"
-      className="w-full flex-1 px-5 py-4"
+      className="mx-auto w-full max-w-xl flex-1 px-5 py-4"
     >
       <span className="sr-only">Loading…</span>
       <PageHeaderSkeleton />

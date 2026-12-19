@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { BellIcon } from "@/components/ui/icon-button";
 
 /** VAPID public key (base64url) -> ArrayBuffer for PushManager.subscribe. */
 function urlBase64ToArrayBuffer(base64: string): ArrayBuffer {
@@ -88,8 +89,11 @@ export function EnableNotifications() {
 
   if (status === "enabled") {
     return (
-      <p className="text-xs text-white">
-        🔔 Expiry reminders are on for this browser.
+      <p className="flex items-center gap-1.5 text-xs text-content">
+        <span aria-hidden="true" className="text-success">
+          <BellIcon size={14} />
+        </span>
+        Expiry reminders are on for this browser.
       </p>
     );
   }
@@ -111,7 +115,8 @@ export function EnableNotifications() {
         disabled={status === "working"}
         className="btn btn-secondary text-xs"
       >
-        {status === "working" ? "Enabling…" : "🔔 Notify me before it expires"}
+        <BellIcon size={16} />
+        {status === "working" ? "Enabling…" : "Notify me before it expires"}
       </button>
       {status === "error" ? (
         <span className="text-xs text-danger" role="alert">

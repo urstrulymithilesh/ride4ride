@@ -12,6 +12,18 @@ export interface ViewerCoords {
 /** LocalStorage key for the persisted device/manual location. */
 export const LOCATION_CACHE_KEY = "r4r-viewer-location";
 
+/**
+ * Pathname this document started on, captured when this module first
+ * evaluates. The provider chunk evaluates during the initial document
+ * load (any route), so this stays the entry route for the whole
+ * session — unlike a capture in the map chunk, which only loads on
+ * soft navigation after the URL has already changed. Server renders
+ * default to "/" (the only route that SSRs the map), matching the
+ * client on a cold load of `/`.
+ */
+export const DOC_START_PATH =
+  typeof window !== "undefined" ? window.location.pathname : "/";
+
 export type LocationStatus =
   | "checking"
   | "prompt"

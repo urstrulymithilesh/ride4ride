@@ -17,7 +17,7 @@ export function BackButton({ fallback = "/" }: { fallback?: string }) {
         }
       }}
       aria-label="Back"
-      className="flex h-11 w-11 items-center justify-center text-white"
+      className="flex h-11 w-11 items-center justify-center text-content"
     >
       <svg
         width="32"

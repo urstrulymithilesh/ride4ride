@@ -2,6 +2,24 @@
 
 import { useState } from "react";
 
+/** Inline field error — the one small-red pattern under every field
+ *  (TextField, DobPicker, GenderSelect, consent checkboxes). */
+export function FieldError({
+  id,
+  className = "",
+  children,
+}: {
+  id?: string;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <p id={id} className={`text-xs text-danger ${className}`} role="alert">
+      {children}
+    </p>
+  );
+}
+
 /** A labelled text input with inline error, styled for auth forms. Password fields get a show/hide eye toggle. */
 export function TextField({
   label,
@@ -126,9 +144,7 @@ export function TextField({
         />
       )}
       {error ? (
-        <p id={`${id}-error`} className="text-xs text-danger" role="alert">
-          {error}
-        </p>
+        <FieldError id={`${id}-error`}>{error}</FieldError>
       ) : hint ? (
         <p className="text-xs text-muted">{hint}</p>
       ) : null}

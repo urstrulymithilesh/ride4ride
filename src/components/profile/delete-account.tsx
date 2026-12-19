@@ -3,6 +3,8 @@
 import { useActionState, useState } from "react";
 import { deleteAccount, type ProfileState } from "@/app/settings/actions";
 import { SubmitButton } from "@/components/ui/submit-button";
+import { TextField } from "@/components/ui/text-field";
+import { FormStatus } from "@/components/ui/form-status";
 
 const initialState: ProfileState = {};
 
@@ -28,37 +30,23 @@ export function DeleteAccountForm() {
 
   return (
     <form action={formAction} className="flex flex-col gap-3">
-      <p className="text-sm leading-6 text-muted">
-        This permanently deletes your profile, posts, chats, and everything
-        tied to your account. There is no undo.
-      </p>
-      <label
-        htmlFor="delete-confirm"
-        className="text-sm font-medium text-content"
-      >
-        Type DELETE to confirm
-      </label>
-      <input
-        id="delete-confirm"
+      <TextField
+        label="Type DELETE to confirm"
         name="confirm"
-        type="text"
         autoComplete="off"
         autoCapitalize="characters"
         autoCorrect="off"
         placeholder="DELETE"
-        className="input"
       />
-      {state.error ? (
-        <p className="text-sm text-danger" role="alert">
-          {state.error}
-        </p>
-      ) : null}
+      <FormStatus error={state.error} />
       <div className="flex gap-2">
-        <SubmitButton pendingText="Deleting…">Delete forever</SubmitButton>
+        <SubmitButton pendingText="Deleting…" variant="danger" className="flex-1">
+          Delete forever
+        </SubmitButton>
         <button
           type="button"
           onClick={() => setArmed(false)}
-          className="btn btn-secondary px-4 text-sm"
+          className="btn btn-secondary flex-1 px-4 text-sm"
         >
           Keep my account
         </button>

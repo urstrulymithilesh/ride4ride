@@ -96,6 +96,9 @@ body {
   font-family: "Montserrat", system-ui, -apple-system, "Segoe UI", Arial,
     sans-serif;
   letter-spacing: 0.6px;
+  /* Clip (not hidden) so full-bleed breakouts (100vw headers) can't
+     cause horizontal scroll, while sticky positioning still works. */
+  overflow-x: clip;
   overflow-wrap: break-word;
   -webkit-text-size-adjust: 100%;
 }
@@ -159,10 +162,11 @@ summary:focus-visible {
   }
 }
 
-/* Route changes: a short crossfade with a gentle rise on the incoming
-   page, so navigation feels like one continuous surface instead of hard
-   cuts. Progressive enhancement — browsers without the View Transitions
-   API ignore it. Gated on no-preference so reduced-motion stays instant. */
+/* Route changes: a short pure crossfade (opacity only, no rise or
+   reveal motion), so navigation feels like one continuous surface
+   instead of hard cuts. Progressive enhancement — browsers without
+   the View Transitions API ignore it. Gated on no-preference so
+   reduced-motion stays instant. */
 @media (prefers-reduced-motion: no-preference) {
   @view-transition {
     navigation: auto;
@@ -181,11 +185,9 @@ summary:focus-visible {
   @keyframes page-in {
     from {
       opacity: 0;
-      transform: translateY(8px);
     }
     to {
       opacity: 1;
-      transform: translateY(0);
     }
   }
 }
@@ -269,6 +271,32 @@ select {
 
   .card {
     @apply rounded-2xl border border-hairline bg-app p-4;
+  }
+
+  /* /rides board shell: fixed, spanning from the viewport top to the
+     dock's top edge (dock height = 1px border + 6px top pad + 48px
+     profile row + 6px bottom pad + safe-area). Fixed-to-fixed flush
+     is exact on every browser — a dvh-based height is not, because
+     mobile chrome makes 100dvh disagree with the fixed dock's
+     viewport reference by the toolbar height. */
+  .rides-board {
+    position: fixed;
+    top: 0;
+    bottom: calc(61px + env(safe-area-inset-bottom, 0px));
+  }
+
+  /* Bounded scroll region (the /rides post list): momentum touch
+     scrolling, no scroll-chaining to the page, and no visible
+     scrollbar — scrolling stays fully functional (wheel/touch/
+     trackpad), the thumb/track chrome is just not shown. */
+  .scroll-region {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .scroll-region::-webkit-scrollbar {
+    display: none;
   }
 
   /* Skeleton loader blocks: static dim fill with a highlight band
@@ -451,6 +479,18 @@ select {
    effect toggles the body class. */
 body.r4r-post-open .maplibregl-marker {
   display: none;
+}
+
+/* While a search field is in use, the feed content disappears —
+   hail map pins/clusters and the /rides post cards hide (visibility
+   keeps the list's scroll position), leaving only the search bar,
+   its dropdown, and the plain backgrounds. SearchForm toggles the
+   body class on focus/blur. */
+body.r4r-searching .maplibregl-marker {
+  display: none;
+}
+body.r4r-searching [data-offer-feed] {
+  visibility: hidden;
 }
 
 /* Viewer position: blue nav dot with a white ring. The blue breathes at

@@ -3,11 +3,58 @@
 import { useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { setRevealAgreement } from "@/app/chat/actions";
+import { RouteTimeline } from "@/components/rides/route-timeline";
+import { abbreviateStreet } from "@/lib/utils/format";
 import type { RideReveal } from "@/types";
 
 interface Addresses {
   from_address: string;
   to_address: string;
+}
+
+/** Display-only formatting for revealed addresses: drop the trailing
+ *  country geocoders append (", United States" / ", USA") and shorten
+ *  the full state name before the ZIP ("Kentucky 41042" -> "KY 41042").
+ *  The stored address is never mutated. */
+const STATE_ABBR: Record<string, string> = {
+  alabama: "AL", alaska: "AK", arizona: "AZ", arkansas: "AR",
+  california: "CA", colorado: "CO", connecticut: "CT", delaware: "DE",
+  "district of columbia": "DC", florida: "FL", georgia: "GA", hawaii: "HI",
+  idaho: "ID", illinois: "IL", indiana: "IN", iowa: "IA", kansas: "KS",
+  kentucky: "KY", louisiana: "LA", maine: "ME", maryland: "MD",
+  massachusetts: "MA", michigan: "MI", minnesota: "MN", mississippi: "MS",
+  missouri: "MO", montana: "MT", nebraska: "NE", nevada: "NV",
+  "new hampshire": "NH", "new jersey": "NJ", "new mexico": "NM",
+  "new york": "NY", "north carolina": "NC", "north dakota": "ND",
+  ohio: "OH", oklahoma: "OK", oregon: "OR", pennsylvania: "PA",
+  "rhode island": "RI", "south carolina": "SC", "south dakota": "SD",
+  tennessee: "TN", texas: "TX", utah: "UT", vermont: "VT", virginia: "VA",
+  washington: "WA", "west virginia": "WV", wisconsin: "WI", wyoming: "WY",
+  "puerto rico": "PR", guam: "GU", "u.s. virgin islands": "VI",
+  "american samoa": "AS", "northern mariana islands": "MP",
+};
+
+function formatRevealedAddress(address: string): string {
+  const noCountry = address
+    .replace(/,\s*(United States( of America)?|USA)\s*$/i, "")
+    .trim();
+  // Abbreviate the street suffix in the first comma segment
+  // ("1317 Charleston Court" -> "1317 Charleston Ct"); segments that
+  // don't end in a known suffix (units, PO boxes) pass through.
+  const comma = noCountry.indexOf(",");
+  const streetPart =
+    comma === -1 ? noCountry : noCountry.slice(0, comma);
+  const rest = comma === -1 ? "" : noCountry.slice(comma);
+  const shortStreet = abbreviateStreet(streetPart) ?? streetPart;
+  const withStreet = `${shortStreet}${rest}`;
+  // State sits right before the ZIP (or at the very end): "..., Florence, Kentucky 41042".
+  return withStreet.replace(
+    /,\s*([A-Za-z][A-Za-z .]*?)\s+(\d{5}(?:-\d{4})?)\s*$/,
+    (match, stateName: string, zip: string) => {
+      const abbr = STATE_ABBR[stateName.trim().toLowerCase()];
+      return abbr ? `, ${abbr} ${zip}` : match;
+    },
+  );
 }
 
 /**
@@ -106,21 +153,17 @@ export function RevealPanel({
   // ----- Revealed -----
   if (revealed) {
     return (
-      <div className="card mb-4 border-success/40 bg-success-soft">
+      <div className="card mb-4">
         <div className="flex items-center gap-2">
           <p className="text-sm font-semibold text-content">Addresses revealed</p>
         </div>
         {addresses ? (
-          <dl className="mt-3 space-y-2 text-sm">
-            <div>
-              <dt className="text-muted">Pickup</dt>
-              <dd className="wrap-anywhere text-content">{addresses.from_address}</dd>
-            </div>
-            <div>
-              <dt className="text-muted">Drop-off</dt>
-              <dd className="wrap-anywhere text-content">{addresses.to_address}</dd>
-            </div>
-          </dl>
+          <RouteTimeline
+            from={formatRevealedAddress(addresses.from_address)}
+            to={formatRevealedAddress(addresses.to_address)}
+            rowGap="gap-3"
+            className="mt-3 text-sm text-content"
+          />
         ) : (
           <p className="mt-2 text-sm text-muted">Loading addresses…</p>
         )}

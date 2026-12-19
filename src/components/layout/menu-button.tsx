@@ -4,12 +4,18 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { usePathname } from "next/navigation";
 import { PersonGlyph } from "@/components/places/search-icons";
+import { CloseIcon } from "@/components/ui/icon-button";
 
 /** Dock menu trigger. Always the person glyph — opening the drawer
  *  never swaps it (the drawer carries its own close X). */
-function HamburgerIcon() {
+function MenuGlyph() {
   return <PersonGlyph height={18} />;
 }
+
+/** Trigger and close-X share one seat: 44px rounded-full centering,
+ *  color decided per state (open bright, closed = caller's tone). */
+const triggerClass =
+  "inline-flex min-h-11 min-w-11 items-center justify-center rounded-full";
 
 /**
  * Hamburger toggle + dropdown panel. Panel content (links, identity,
@@ -60,9 +66,9 @@ export function MenuButton({
       onClick={() => setOpen((v) => !v)}
       aria-label="Menu"
       aria-expanded={open}
-      className={`inline-flex min-h-11 min-w-11 items-center justify-center rounded-full ${open ? "text-white" : tone}`}
+      className={`${triggerClass} ${open ? "text-content" : tone}`}
     >
-      <HamburgerIcon />
+      <MenuGlyph />
     </button>
   );
 
@@ -102,30 +108,18 @@ export function MenuButton({
                       setOpen(false);
                     }
                   }}
-                  className="pointer-events-auto flex h-full w-80 flex-col rounded-r-2xl border-r border-hairline bg-app/90 backdrop-blur-2xl backdrop-saturate-150 animate-drawer-in"
+                  className="glass pointer-events-auto flex h-full w-80 flex-col rounded-r-2xl border-r border-hairline animate-drawer-in"
                 >
-                  {/* X mirrors the hamburger seat on the right edge:
+                  {/* X mirrors the trigger seat on the right edge:
                       same bar height, padding, button and glyph size. */}
                   <div className="flex h-16 shrink-0 items-center justify-end pr-5">
                     <button
                       type="button"
                       onClick={() => setOpen(false)}
                       aria-label="Close menu"
-                      className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full text-content"
+                      className={`${triggerClass} text-content`}
                     >
-                      <svg
-                        width="24"
-                        height="24"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2"
-                        strokeLinecap="round"
-                        aria-hidden="true"
-                      >
-                        <path d="M6 6l12 12" />
-                        <path d="M18 6L6 18" />
-                      </svg>
+                      <CloseIcon />
                     </button>
                   </div>
                   <div className="min-h-0 flex-1 overflow-y-auto">{children}</div>

@@ -3,6 +3,7 @@ import { Montserrat } from "next/font/google";
 import "./globals.css";
 import { BottomNav } from "@/components/layout/bottom-nav";
 import { MapCredit } from "@/components/rides/map-credit";
+import { RouteRailSync } from "@/components/rides/route-rail-sync";
 import { LocationProvider } from "@/components/location/location-provider";
 import { VisualEditorWrapper } from "@/components/dev/visual-editor-wrapper";
 
@@ -52,13 +53,14 @@ export default async function RootLayout({
               Skip to content
             </a>
             <MapCredit />
-            <div id="main" className="relative flex flex-1 flex-col pb-24">
+            <div id="main" className="relative flex flex-1 flex-col pb-[calc(60px+env(safe-area-inset-bottom,0px))]">
               {children}
             </div>
             <BottomNav />
           </div>
         </LocationProvider>
         <VisualEditorWrapper />
+        <RouteRailSync />
       </body>
     </html>
   );

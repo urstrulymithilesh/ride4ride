@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { signOut } from "@/app/(auth)/actions";
 import { MenuButton } from "./menu-button";
 import { ChangeLocationButton } from "@/components/location/change-location";
+import { formatJoined } from "@/lib/utils/format";
 
 /**
  * Floating hamburger (top-left everywhere). Signed-in menu lists identity
@@ -12,9 +13,8 @@ import { ChangeLocationButton } from "@/components/location/change-location";
  */
 export async function AppMenu({ triggerTone }: { triggerTone?: string }) {
   const [user, profile] = await Promise.all([getUser(), getProfile()]);
-  const joined = profile?.created_at
-    ? `Member since ${new Date(profile.created_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`
-    : null;
+  const joinedLabel = profile ? formatJoined(profile.created_at) : "";
+  const joined = joinedLabel ? `Member since ${joinedLabel}` : null;
 
   // Active post count for the identity header. Owner-readable under RLS;
   // a failed count hides the line rather than showing a wrong number.
@@ -49,7 +49,7 @@ export async function AppMenu({ triggerTone }: { triggerTone?: string }) {
           <div className="flex h-full flex-col overflow-y-auto">
           {user && profile ? (
             <div className="px-5 py-4">
-              <p className="wrap-anywhere truncate text-base font-semibold text-content">
+              <p className="truncate text-base font-semibold text-content">
                 <Link href="/account" className="hover:underline">
                   {profile.display_name}
                 </Link>
@@ -85,10 +85,7 @@ export async function AppMenu({ triggerTone }: { triggerTone?: string }) {
             </Link>
             {user ? (
               <form action={signOut}>
-                <button
-                  type="submit"
-                  className="flex min-h-12 w-full items-center px-5 text-lg text-content hover:bg-white/10"
-                >
+                <button type="submit" className={item}>
                   Log out
                 </button>
               </form>
@@ -96,7 +93,7 @@ export async function AppMenu({ triggerTone }: { triggerTone?: string }) {
               <div className="px-5 py-2">
                 <Link
                   href="/login"
-                  className="flex min-h-12 w-full items-center justify-center rounded-xl bg-white text-base font-semibold text-black"
+                  className="flex min-h-12 w-full items-center justify-center rounded-xl bg-primary text-base font-semibold text-black"
                 >
                   Log in
                 </Link>

@@ -71,6 +71,24 @@ export interface SignInInput {
   password: string;
 }
 
+/**
+ * Whole years between a YYYY-MM-DD date and `now` — the one age
+ * calculation behind both the 18+ gate (validateDateOfBirth) and the
+ * age shown on profiles (formatAge), so a birthday-boundary change
+ * can't make signup and the profile header disagree. Null when the
+ * date is unusable or in the future.
+ */
+export function ageInYears(ymd: string, now: Date = new Date()): number | null {
+  const [y, m, d] = ymd.split("-").map(Number);
+  if (!y || !m || !d) return null;
+  let age = now.getFullYear() - y;
+  const beforeBirthday =
+    now.getMonth() + 1 < m ||
+    (now.getMonth() + 1 === m && now.getDate() < d);
+  if (beforeBirthday) age -= 1;
+  return age >= 0 ? age : null;
+}
+
 /** YYYY-MM-DD date of birth. Required, real, past, and 18+. One rule
  *  shared by signup and settings so the age gate can't drift. */
 export function validateDateOfBirth(dob: string): string | null {
@@ -81,10 +99,41 @@ export function validateDateOfBirth(dob: string): string | null {
   if (Number.isNaN(d.getTime())) return "That date isn't valid.";
   const now = new Date();
   if (d > now) return "Date of birth can't be in the future.";
-  let age = now.getFullYear() - d.getFullYear();
-  const m = now.getMonth() - d.getMonth();
-  if (m < 0 || (m === 0 && now.getDate() < d.getDate())) age--;
-  if (age < 18) return "You must be 18 or older.";
+  const age = ageInYears(value, now);
+  if (age === null || age < 18) return "You must be 18 or older.";
+  return null;
+}
+
+/** Password length rule shared by signup and settings change-password. */
+export function validatePassword(password: string): string | null {
+  if (password.length < 8)
+    return "Password must be at least 8 characters.";
+  return null;
+}
+
+/** Display-name rules shared by signup and settings so the limits (and
+ *  their wording) can't drift between the two forms. */
+export function validateDisplayName(displayName: string): string | null {
+  if (displayName.length < 2)
+    return "Display name must be at least 2 characters.";
+  if (displayName.length > 50)
+    return "Display name must be 50 characters or fewer.";
+  return null;
+}
+
+/** Email rules shared by signup and settings. Empty is allowed
+ *  (phone-only accounts; settings handles detachment separately). */
+export function validateEmailAddress(email: string): string | null {
+  if (!email) return null;
+  if (!EMAIL_RE.test(email)) return "Enter a valid email address.";
+  return null;
+}
+
+/** Gender pick shared by signup and settings (avatar signal). */
+export function validateGender(gender: string): string | null {
+  const value = gender.trim().toLowerCase();
+  if (value !== "male" && value !== "female")
+    return "Choose male or female.";
   return null;
 }
 
@@ -106,21 +155,19 @@ export function validateSignUp(raw: {
   // must be valid; the domain allowlist is enforced server-side.
   const emailRaw = raw.email.trim().toLowerCase();
   const email = emailRaw ? emailRaw : null;
-  if (email && !EMAIL_RE.test(email))
-    fieldErrors.email = "Enter a valid email address.";
+  const emailError = validateEmailAddress(emailRaw);
+  if (emailError) fieldErrors.email = emailError;
   const displayName = raw.displayName.trim();
+  const displayNameError = validateDisplayName(displayName);
+  if (displayNameError) fieldErrors.displayName = displayNameError;
   const password = raw.password;
-  if (displayName.length < 2)
-    fieldErrors.displayName = "Display name must be at least 2 characters.";
-  if (displayName.length > 50)
-    fieldErrors.displayName = "Display name must be 50 characters or fewer.";
   const gender = raw.gender.trim().toLowerCase();
-  if (gender !== "male" && gender !== "female")
-    fieldErrors.gender = "Choose male or female.";
+  const genderError = validateGender(gender);
+  if (genderError) fieldErrors.gender = genderError;
   const dobError = validateDateOfBirth(raw.dob);
   if (dobError) fieldErrors.dob = dobError;
-  if (password.length < 8)
-    fieldErrors.password = "Password must be at least 8 characters.";
+  const passwordError = validatePassword(password);
+  if (passwordError) fieldErrors.password = passwordError;
   // Both blocking, not advisory, and checked separately so the user is
   // told which one they missed. Neither can be applied retroactively to a
   // ride that has already happened.

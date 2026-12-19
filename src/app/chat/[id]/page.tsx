@@ -6,9 +6,16 @@ import { ChatThread } from "@/components/chat/chat-thread";
 import { PageHeader } from "@/components/ui/page-header";
 import { RevealPanel } from "@/components/chat/reveal-panel";
 import { ReportButton } from "@/components/safety/report-button";
+import { DeleteConversationButton } from "@/components/chat/delete-conversation-button";
+import { NicknameForm } from "@/components/chat/nickname-form";
+import { SafetyMenuButton } from "@/components/chat/safety-menu-button";
 import { blockUser, unblockUser } from "@/app/safety/actions";
-import { formatPlace } from "@/lib/utils/format";
-import type { Conversation, Message } from "@/types";
+import { deleteConversation } from "@/app/chat/actions";
+import type {
+  Conversation,
+  Message,
+  MessageReaction,
+} from "@/types";
 
 interface RideForChat {
   id: string;
@@ -51,6 +58,21 @@ export default async function ConversationPage({
 
   if (!convo) notFound();
 
+  // Capture my previous read mark BEFORE this visit advances it —
+  // the thread uses it to draw the "New messages" divider.
+  let initialSelfReadAt: string | null = null;
+  try {
+    const { data: ownRead } = await supabase
+      .from("conversation_reads")
+      .select("last_read_at")
+      .eq("conversation_id", id)
+      .eq("user_id", user.id)
+      .maybeSingle<{ last_read_at: string }>();
+    initialSelfReadAt = ownRead?.last_read_at ?? null;
+  } catch {
+    // Divider just won't render; never block the thread on this.
+  }
+
   // Opening the thread marks it read (drives the dock badge). Awaited:
   // a failed mark only leaves the badge stale, never blocks chat.
   // RLS restricts the row to (this conversation, this user).
@@ -73,8 +95,14 @@ export default async function ConversationPage({
       ? convo.participant_two
       : convo.participant_one;
 
-  const [{ data: other }, { data: ride }, { data: messages }, { data: block }] =
-    await Promise.all([
+  const [
+    { data: other },
+    { data: ride },
+    { data: messages },
+    { data: block },
+    { data: peerRead },
+    { data: ownNickname },
+  ] = await Promise.all([
       supabase
         .from("profiles")
         .select("display_name")
@@ -87,11 +115,14 @@ export default async function ConversationPage({
             .eq("id", convo.ride_id)
             .maybeSingle<RideForChat>()
         : Promise.resolve({ data: null }),
+      // Latest 50-first page (desc + limit), reversed below into
+      // chronological order. Asc-limit would silently drop the newest
+      // messages in any thread past the cap.
       supabase
         .from("messages")
-        .select("id, conversation_id, sender_id, body, image_url, created_at, auto_delete_at")
+        .select("id, conversation_id, sender_id, body, image_url, reply_to_id, edited_at, created_at, auto_delete_at")
         .eq("conversation_id", id)
-        .order("created_at", { ascending: true })
+        .order("created_at", { ascending: false })
         .limit(200)
         .returns<Message[]>(),
       // Have I blocked the other person? (I can only see my own blocks.)
@@ -101,10 +132,39 @@ export default async function ConversationPage({
         .eq("blocker_id", user.id)
         .eq("blocked_id", otherId)
         .maybeSingle(),
+      // Peer's read mark for "Seen" receipts (0036: participants may
+      // read each other's mark; writes stay own-rows-only).
+      supabase
+        .from("conversation_reads")
+        .select("last_read_at")
+        .eq("conversation_id", id)
+        .eq("user_id", otherId)
+        .maybeSingle<{ last_read_at: string }>(),
+      supabase
+        .from("conversation_nicknames")
+        .select("nickname")
+        .eq("conversation_id", id)
+        .eq("user_id", user.id)
+        .maybeSingle<{ nickname: string }>(),
     ]);
 
   const otherName = other?.display_name ?? "The other person";
+  // My private nickname for them (0049) wins for display everywhere
+  // in my own thread; the real name stays as the form placeholder.
+  const displayName = ownNickname?.nickname ?? otherName;
   const iBlocked = Boolean(block);
+  const initialMessages = [...(messages ?? [])].reverse();
+  const initialHasOlder = (messages ?? []).length >= 200;
+
+  // Reactions on the loaded page (0039 RLS: participants only).
+  const loadedIds = initialMessages.map((m) => m.id);
+  const { data: reactions } = loadedIds.length
+    ? await supabase
+        .from("message_reactions")
+        .select("message_id, user_id, emoji")
+        .in("message_id", loadedIds)
+        .returns<MessageReaction[]>()
+    : { data: [] as MessageReaction[] };
 
   // Reveal handshake state (only for 'get' rides, which have addresses).
   let revealProps: {
@@ -142,17 +202,18 @@ export default async function ConversationPage({
   }
 
   return (
-    <main className="flex w-full flex-1 flex-col px-5 py-4">
+    <main className="fixed inset-y-0 left-1/2 z-30 flex w-full max-w-[480px] -translate-x-1/2 flex-col overflow-hidden bg-app px-5 pt-4">
       <div className="border-b border-hairline pb-3">
-        <PageHeader title={other?.display_name ?? "A member"} backFallback="/chat" />
-        {ride ? (
-          <p className="wrap-anywhere mt-1 text-right text-xs text-muted">
-            {formatPlace(ride.from_city, ride.from_state)} →{" "}
-            {formatPlace(ride.to_city, ride.to_state)}
-          </p>
-        ) : null}
+        <PageHeader
+          title={displayName}
+          backFallback="/chat"
+          rightSlot={<SafetyMenuButton />}
+        />
       </div>
 
+      <ChatThread
+        topContent={
+          <>
       {/* Safety controls */}
       <div className="mt-2">
         {iBlocked ? (
@@ -172,10 +233,7 @@ export default async function ConversationPage({
             </form>
           </div>
         ) : (
-          <details className="text-xs text-muted">
-            <summary className="inline-flex min-h-11 cursor-pointer select-none items-center">
-              safety
-            </summary>
+          <div id="safety-panel" hidden className="text-xs text-muted">
             <div className="card mt-1 flex flex-col gap-2 !p-3">
               <form action={blockUser}>
                 <input type="hidden" name="targetUserId" value={otherId} />
@@ -188,10 +246,28 @@ export default async function ConversationPage({
                 </button>
               </form>
               <ReportButton targetType="user" targetUserId={otherId} label="Report this person" />
+              <div className="border-t border-hairline pt-2">
+                <NicknameForm
+                  conversationId={id}
+                  userId={user.id}
+                  otherName={otherName}
+                  initialNickname={ownNickname?.nickname ?? null}
+                />
+              </div>
+              <div className="border-t border-hairline pt-1">
+                <DeleteConversationButton conversationId={id} action={deleteConversation} />
+              </div>
             </div>
-          </details>
+          </div>
         )}
       </div>
+
+      {/* Delete stays reachable when blocked (no safety menu then). */}
+      {iBlocked ? (
+        <div className="mt-2 border-t border-hairline pt-1">
+          <DeleteConversationButton conversationId={id} action={deleteConversation} />
+        </div>
+      ) : null}
 
       {ride && revealProps ? (
         <div className="pt-4">
@@ -201,17 +277,24 @@ export default async function ConversationPage({
             viewerId={revealProps.viewerId}
             ownerId={ride.owner_id}
             currentUserId={user.id}
-            otherName={otherName}
+            otherName={displayName}
             initialReveal={revealProps.initialReveal}
             initialAddresses={revealProps.initialAddresses}
           />
         </div>
       ) : null}
-
-      <ChatThread
+          </>
+        }
         conversationId={id}
         currentUserId={user.id}
-        initialMessages={messages ?? []}
+        otherUserId={otherId}
+        otherName={displayName}
+        initialMessages={initialMessages}
+        initialReactions={reactions ?? []}
+        initialHasOlder={initialHasOlder}
+        blocked={iBlocked}
+        initialSelfReadAt={initialSelfReadAt}
+        initialPeerReadAt={peerRead?.last_read_at ?? null}
         initialDraft={typeof draft === "string" ? draft.slice(0, 1000) : ""}
       />
     </main>

@@ -15,7 +15,9 @@ const OSM_COPYRIGHT_URL = "https://www.openstreetmap.org/copyright";
 export function MapCredit() {
   const pathname = usePathname();
 
-  if (pathname !== "/rides" && pathname !== "/") {
+  // Hail map only: /rides is a list board with no map, so no tile
+  // attribution belongs there.
+  if (pathname !== "/") {
     return null;
   }
 

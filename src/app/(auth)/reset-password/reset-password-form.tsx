@@ -4,6 +4,7 @@ import { useActionState } from "react";
 import { requestPasswordReset, type AuthState } from "@/app/(auth)/actions";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { TextField } from "@/components/ui/text-field";
+import { FormStatus } from "@/components/ui/form-status";
 
 const initialState: AuthState = {};
 
@@ -11,11 +12,7 @@ export function ResetPasswordForm({ redirectTo }: { redirectTo: string }) {
   const [state, formAction] = useActionState(requestPasswordReset, initialState);
 
   if (state.message) {
-    return (
-      <p role="status" className="text-center text-sm text-content">
-        {state.message}
-      </p>
-    );
+    return <FormStatus message={state.message} className="text-center" />;
   }
 
   return (
@@ -32,11 +29,7 @@ export function ResetPasswordForm({ redirectTo }: { redirectTo: string }) {
         required
         hideLabel
       />
-      {state.error ? (
-        <p className="text-sm text-danger" role="alert">
-          {state.error}
-        </p>
-      ) : null}
+      <FormStatus error={state.error} />
       <SubmitButton pendingText="Sending…">Send reset link</SubmitButton>
     </form>
   );

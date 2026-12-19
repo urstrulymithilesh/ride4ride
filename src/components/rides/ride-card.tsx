@@ -33,16 +33,17 @@ export interface RideCardData {
   displayName: string | null;
 }
 
-export function RideCard({
-  ride,
-  signedIn,
-}: {
-  ride: RideCardData;
-  signedIn: boolean;
-}) {
-  const miles = formatMiles(ride.distance_meters);
-  // Masked street tier (v3): rider posts show "Main St • Riverside, CA".
-  // Exact addresses stay private until both sides agree (reveal flow).
+/**
+ * Public endpoint labels for a ride card: masked street tier for
+ * rider posts ("Main St • Riverside, CA"), city/state otherwise.
+ * Shared by RideCard and the /rides list card so both read identically.
+ */
+export function rideEndpointLabels(
+  ride: Pick<
+    RideCardData,
+    "type" | "from_city" | "from_state" | "from_street" | "to_city" | "to_state" | "to_street"
+  >,
+) {
   const fromLabel =
     ride.type === "get" && ride.from_street
       ? `${abbreviateStreet(ride.from_street)} • ${formatPlace(ride.from_city, ride.from_state)}`
@@ -51,6 +52,18 @@ export function RideCard({
     ride.type === "get" && ride.to_street
       ? `${abbreviateStreet(ride.to_street)} • ${formatPlace(ride.to_city, ride.to_state)}`
       : formatPlace(ride.to_city, ride.to_state);
+  return { fromLabel, toLabel };
+}
+
+export function RideCard({
+  ride,
+  signedIn,
+}: {
+  ride: RideCardData;
+  signedIn: boolean;
+}) {
+  const miles = formatMiles(ride.distance_meters);
+  const { fromLabel, toLabel } = rideEndpointLabels(ride);
   const base =
     ride.type === "offer"
       ? "Ride available"

@@ -4,6 +4,7 @@ import {
   formatActiveAgo,
   formatAge,
   formatDistance,
+  formatDob,
   formatJoined,
   formatPlace,
   formatRideWhen,
@@ -71,6 +72,13 @@ describe("profile header", () => {
   it("renders joined month", () => {
     expect(formatJoined("2026-11-02T10:00:00Z")).toBe("Nov 2026");
     expect(formatJoined("garbage")).toBe("");
+  });
+  it("renders date of birth as day Mon year (DobPicker style)", () => {
+    expect(formatDob("2002-01-05")).toBe("5 Jan 2002");
+    expect(formatDob("2002-11-19")).toBe("19 Nov 2002");
+    expect(formatDob(null)).toBe("—");
+    expect(formatDob("not-a-date")).toBe("—");
+    expect(formatDob("2002-13-40")).toBe("—");
   });
   it("renders capitalized activity recency", () => {
     const now = new Date("2026-11-19T12:00:00Z").getTime();

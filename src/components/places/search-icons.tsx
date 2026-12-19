@@ -1,8 +1,4 @@
 /**
- * The X that clears a filled search field. One definition so the feed
- * search, popup, and picker can't drift in size or weight.
- */
-/**
  * Magnifier for search fields (feed search bar). Same stroke language
  * as ClearIcon so field icons can't drift apart.
  */
@@ -24,6 +20,10 @@ export function SearchIcon({ size = 18 }: { size?: number }) {
   );
 }
 
+/**
+ * The X that clears a filled search field. One definition so the feed
+ * search, popup, and picker can't drift in size or weight.
+ */
 export function ClearIcon({ size = 16 }: { size?: number }) {
   return (
     <svg
@@ -104,6 +104,25 @@ export function ChevronDownIcon({ size = 14 }: { size?: number }) {
       aria-hidden="true"
     >
       <path d="m6 9 6 6 6-6" />
+    </svg>
+  );
+}
+
+/** Right chevron — same stroke language as ChevronDownIcon, for nav rows. */
+export function ChevronRightIcon({ size = 14 }: { size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="3"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="m9 18 6-6-6-6" />
     </svg>
   );
 }

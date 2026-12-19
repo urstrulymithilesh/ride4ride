@@ -6,6 +6,7 @@ import type { KeyboardEvent } from "react";
 import { useViewerLocation } from "@/components/location/location-context";
 import { haversineMiles } from "@/lib/geo";
 import type { PlaceOption } from "@/lib/place-option";
+import { ClearIcon } from "@/components/places/search-icons";
 
 export type { PlaceOption } from "@/lib/place-option";
 
@@ -40,6 +41,8 @@ export function PlaceAutocomplete({
   surface = "glass",
   dropdownPortal,
   listGapClassName = "mt-[2px]",
+  anchorToDivider = false,
+  dropdownBottomAnchorSelector,
   disabled = false,
 }: {
   name?: string;
@@ -92,6 +95,21 @@ export function PlaceAutocomplete({
   dropdownPortal?: HTMLElement | null;
   /** Gap between the field and a glass dropdown. Feed keeps 2px. */
   listGapClassName?: string;
+  /**
+   * Anchor the list to the [data-search-divider] inside the nearest
+   * [data-search-fields] ancestor instead of the marked column's
+   * bottom edge (feed search top field: the list opens 2px below the
+   * divider between the two searches, overlaying the bottom row).
+   */
+  anchorToDivider?: boolean;
+  /**
+   * Selector for an element whose BOTTOM edge anchors the list top
+   * (2px gap via listGapClassName), while left/width still come from
+   * the marked column/divider. Feed search on /rides uses this for
+   * the bottom field: the list opens 2px below the header hairline
+   * under the search bar. Absent (hail map), the column bottom rules.
+   */
+  dropdownBottomAnchorSelector?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [options, setOptions] = useState<PlaceOption[]>([]);
@@ -238,27 +256,48 @@ export function PlaceAutocomplete({
     }
     const row = box.parentElement;
     if (!row) return;
-    // The bar marks itself with data-dropdown-below so the list hangs
-    // off the BAR: full bar width, 2px below its bottom edge (the mt
-    // class is the gap). Without the marker it anchors to the wrapper
-    // (field width), which is the behavior every other surface uses.
+    // A marked ancestor ([data-dropdown-below]) anchors the list:
+    // its width/left edge, 2px below its bottom edge (the mt class
+    // is the gap). The feed search bar marks its fields column, so
+    // the list matches the divider between the two searches exactly.
+    // Without the marker it anchors to the wrapper (field width),
+    // which is the behavior every other surface uses.
     // Top always anchors to that same row/bar bottom edge — never the
     // input — so input height and field padding can't open or close a
     // gap between the box and the list.
     const below = box.closest("[data-dropdown-below]");
+    const divider = anchorToDivider
+      ? box
+          .closest("[data-search-fields]")
+          ?.querySelector<HTMLElement>("[data-search-divider]")
+      : null;
+    const bottomAnchor = dropdownBottomAnchorSelector
+      ? document.querySelector<HTMLElement>(dropdownBottomAnchorSelector)
+      : null;
     const place = () => {
       const r = row.getBoundingClientRect();
       const b = box.getBoundingClientRect();
       const barRect = below ? below.getBoundingClientRect() : null;
-      const a = barRect ?? r;
+      const a = divider ? divider.getBoundingClientRect() : (barRect ?? r);
+      const bottomRect = bottomAnchor
+        ? bottomAnchor.getBoundingClientRect()
+        : a;
       dd.style.left = `${a.left - b.left}px`;
       dd.style.width = `${a.width}px`;
-      dd.style.top = `${a.bottom - b.top}px`;
+      dd.style.top = `${bottomRect.bottom - b.top}px`;
     };
     place();
     window.addEventListener("resize", place);
     return () => window.removeEventListener("resize", place);
-  }, [open, variant, dropAlign, dropdownPortal, surface]);
+  }, [
+    open,
+    variant,
+    dropAlign,
+    dropdownPortal,
+    surface,
+    anchorToDivider,
+    dropdownBottomAnchorSelector,
+  ]);
 
   const pick = (opt: PlaceOption) => {
     // Addresses need the complete address (house number + city + ZIP) so
@@ -322,29 +361,38 @@ export function PlaceAutocomplete({
 
   // Cap the list at exactly four visible rows: row heights vary
   // (one-line vs two-line), so measure the first four rendered rows
-  // and size the scroll container to their sum (+ list padding and
-  // the sticky Mapbox footer when present). Anything beyond scrolls.
+  // and size the scroll container to their sum (+ list padding,
+  // borders, and the sticky Mapbox footer when present). Anything
+  // beyond scrolls. Four or fewer rows get no cap at all — the list
+  // fits naturally, nothing overflows, and no scrollbar appears.
   useLayoutEffect(() => {
     if (!open) return;
     const dd = dropRef.current;
     if (!dd) return;
     const rows = dd.querySelectorAll('[role="option"]');
     if (rows.length === 0) return;
-    let h = 0;
-    for (let i = 0; i < Math.min(4, rows.length); i++)
-      h += (rows[i] as HTMLElement).offsetHeight;
     const ul = dd.querySelector("ul");
+    const apply = (mh: string) => {
+      if (variant === "panel" && ul) ul.style.maxHeight = mh;
+      else dd.style.maxHeight = mh;
+    };
+    if (rows.length <= 4) {
+      apply("");
+      return;
+    }
+    let h = 0;
+    for (let i = 0; i < 4; i++)
+      h += (rows[i] as HTMLElement).offsetHeight;
     const pad = ul
       ? parseFloat(getComputedStyle(ul).paddingTop) +
         parseFloat(getComputedStyle(ul).paddingBottom)
       : 0;
+    const target = variant === "panel" && ul ? ul : dd;
+    const tcs = getComputedStyle(target);
+    const borders =
+      parseFloat(tcs.borderTopWidth) + parseFloat(tcs.borderBottomWidth);
     const footer = dd.querySelector<HTMLElement>(":scope > p");
-    const mh = `${h + pad + (footer ? footer.offsetHeight : 0)}px`;
-    const apply = () => {
-      if (variant === "panel" && ul) ul.style.maxHeight = mh;
-      else dd.style.maxHeight = mh;
-    };
-    apply();
+    apply(`${h + pad + borders + (footer ? footer.offsetHeight : 0)}px`);
   }, [open, options, variant]);
 
   // Clean single-line rows for the roomy surfaces (panel + wide).
@@ -503,19 +551,7 @@ export function PlaceAutocomplete({
           }}
           className="absolute right-3 top-1/2 flex min-h-11 min-w-10 -translate-y-1/2 items-center justify-center text-muted hover:text-content"
         >
-          <svg
-            width="18"
-            height="18"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.5"
-            strokeLinecap="round"
-            aria-hidden="true"
-          >
-            <path d="M6 6l12 12" />
-            <path d="M18 6L6 18" />
-          </svg>
+          <ClearIcon size={18} />
         </button>
       ) : null}
       {open ? (

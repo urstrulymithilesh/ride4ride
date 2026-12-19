@@ -5,6 +5,8 @@ import { createClient } from "@/lib/supabase/server";
 import type { RideCardData } from "@/components/rides/ride-card";
 import { SearchForm } from "@/components/places/search-form";
 import { RidesMap } from "@/components/rides/rides-map";
+import { OfferList } from "@/components/rides/offer-list";
+import { EmptyState, EmptyStateLink } from "@/components/ui/empty-state";
 import { buildMapRides } from "@/lib/ride-geo.server";
 import { recordArrival } from "@/lib/arrivals";
 import { getUser } from "@/lib/auth";
@@ -325,6 +327,46 @@ async function FeedInner({
 
   const list = rides ?? [];
 
+  // Ride-available board: no map. Sticky search on top, black page,
+  // post cards in a list (tapping one opens the shared PinSheet).
+  if (rideType === "offer") {
+    // Fixed board (see .rides-board): header + hairline frozen on
+    // top, posts scroll in the middle region, bottom edge flush
+    // with the fixed dock's top edge.
+    return (
+      <main className="rides-board inset-x-0 z-10 mx-auto flex w-full max-w-[480px] flex-col bg-black px-3">
+        <div
+          data-feed-search
+          data-rides-header-divider
+          className="z-30 -mx-3 flex-none border-b border-hairline bg-black px-3 pb-2 pt-[calc(0.75rem+env(safe-area-inset-top))]"
+        >
+          <SearchForm
+            key={`${sp.from?.trim() ?? ""}|${to}|${airportCode}|${sp.university?.trim() ?? ""}`}
+            type={rideType}
+            fromDefault={sp.from?.trim() || airportLabel || university}
+            toDefault={to}
+            bottomDropdownAnchorSelector="[data-rides-header-divider]"
+          />
+        </div>
+
+        <div className="scroll-region min-h-0 flex-1 pt-3">
+          {ridesError ? (
+            <EmptyState
+              tone="danger"
+              title="Couldn't load rides."
+              body="Something went wrong on our side, so we can't show the board right now. This is not the same as there being no rides."
+              action={<EmptyStateLink href={hrefWith({})}>Try again</EmptyStateLink>}
+            />
+          ) : list.length === 0 ? (
+            <EmptyState title="No rides available right now." />
+          ) : (
+            <OfferList rides={list} />
+          )}
+        </div>
+      </main>
+    );
+  }
+
   // Feed map pins and clusters. Exact pickup points never leave
   // ride_locations — the public pin is pre-jittered at post time.
   const mapRides = buildMapRides(list);
@@ -334,30 +376,16 @@ async function FeedInner({
 
   return (
     <>
-      {/* Full-bleed map backdrop. Need-ride shows per-ride pins;
-          ride-available shows city clusters. Both pan and zoom. Zoom
-          limits are per-tab: need-ride stays close (10-17), ride-available
-          opens wide (4-12). */}
+      {/* Full-bleed hail map: per-ride pins, close zoom (10-17).
+          Ride-available (/rides) is the list board above, not a map. */}
       <RidesMap
         rides={mapRides}
         interactive
-        minZoom={rideType === "get" ? 10 : 4}
-        maxZoom={rideType === "get" ? 17 : 12}
-        landingZoom={rideType === "get" ? 10 : 10}
-        cluster={rideType === "offer"}
+        minZoom={10}
+        maxZoom={17}
+        landingZoom={10}
+        cluster={false}
       />
-
-      {/* Floating filter chips at the top of the feed. Chip dropdown
-          behavior: pick up / drop off filter the feed; airport and
-          university set the chip label until their behavior lands. */}
-      <div data-feed-search className="pointer-events-auto fixed inset-x-0 top-0 z-[var(--z-chrome)] mx-auto w-full max-w-[480px] px-3 pt-[calc(0.75rem+env(safe-area-inset-top))]">
-        <SearchForm
-          key={`${sp.from?.trim() ?? ""}|${to}|${airportCode}|${sp.university?.trim() ?? ""}`}
-          type={rideType}
-          fromDefault={sp.from?.trim() || airportLabel || university}
-          toDefault={to}
-        />
-      </div>
 
       <main className="pointer-events-none relative z-10 flex w-full flex-1 flex-col pb-4">
         {/* The ride-type switch is the feed's bottom bar (BottomNav);

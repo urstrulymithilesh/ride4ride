@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { FieldError } from "@/components/ui/text-field";
 
 const MONTHS = [
   "January",
@@ -34,14 +35,30 @@ function toISO(y: number, m: number, d: number): string {
  * hairline borders, white-on-black selected day. No native calendar.
  * The picked YYYY-MM-DD rides in the hidden input the server validates.
  */
-export function DobPicker({ error }: { error?: string }) {
+export function DobPicker({
+  error,
+  defaultValue = "",
+  hideLabel = true,
+}: {
+  error?: string;
+  /** YYYY-MM-DD to prefill (settings); empty at signup. */
+  defaultValue?: string;
+  /** Signup hides labels site-wide; settings shows them like TextField. */
+  hideLabel?: boolean;
+}) {
   const max = useMemo(() => maxBirthday(), []);
   const minYear = max.getFullYear() - 82;
   const [open, setOpen] = useState(false);
   const [pickYear, setPickYear] = useState(false);
-  const [iso, setIso] = useState("");
-  const [viewY, setViewY] = useState(max.getFullYear());
-  const [viewM, setViewM] = useState(max.getMonth());
+  const [iso, setIso] = useState(() =>
+    /^\d{4}-\d{2}-\d{2}$/.test(defaultValue) ? defaultValue : "",
+  );
+  const [viewY, setViewY] = useState(() =>
+    iso ? Number(iso.slice(0, 4)) : max.getFullYear(),
+  );
+  const [viewM, setViewM] = useState(() =>
+    iso ? Number(iso.slice(5, 7)) - 1 : max.getMonth(),
+  );
 
   const label = useMemo(() => {
     if (!iso) return "";
@@ -93,7 +110,11 @@ export function DobPicker({ error }: { error?: string }) {
     >
       <label
         htmlFor="field-dob-button"
-        className="sr-only text-sm font-medium text-content"
+        className={
+          hideLabel
+            ? "sr-only text-sm font-medium text-content"
+            : "mb-1.5 block text-sm font-medium text-content"
+        }
       >
         Date of birth
       </label>
@@ -137,7 +158,7 @@ export function DobPicker({ error }: { error?: string }) {
           <div
             role="dialog"
             aria-label="Choose date of birth"
-            className="absolute inset-x-0 top-full z-50 mt-2 rounded-xl border border-white/20 bg-app/95 p-3 shadow-2xl backdrop-blur-2xl"
+            className="glass-dark absolute inset-x-0 top-full z-50 mt-2 rounded-xl border border-hairline p-3"
           >
             <div className="flex items-center justify-between gap-2">
               <button
@@ -208,7 +229,7 @@ export function DobPicker({ error }: { error?: string }) {
                     }}
                     className={`flex h-9 items-center justify-center rounded-lg text-[13px] transition-colors ${
                       y === viewY
-                        ? "bg-white font-semibold text-black"
+                        ? "bg-primary font-semibold text-black"
                         : "text-content hover:bg-white/10"
                     }`}
                   >
@@ -246,7 +267,7 @@ export function DobPicker({ error }: { error?: string }) {
                     aria-label={`${day} ${MONTHS[viewM]} ${viewY}`}
                     className={`flex h-9 items-center justify-center rounded-lg text-[13px] transition-colors ${
                       selected
-                        ? "bg-white font-semibold text-black"
+                        ? "bg-primary font-semibold text-black"
                         : disabled
                           ? "text-faint/30"
                           : "text-content hover:bg-white/10"
@@ -263,11 +284,7 @@ export function DobPicker({ error }: { error?: string }) {
       ) : null}
 
       <input type="hidden" name="dob" value={iso} />
-      {error ? (
-        <p className="mt-1.5 text-xs text-danger" role="alert">
-          {error}
-        </p>
-      ) : null}
+      {error ? <FieldError className="mt-1.5">{error}</FieldError> : null}
     </div>
   );
 }

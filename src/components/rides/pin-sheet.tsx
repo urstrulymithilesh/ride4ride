@@ -5,13 +5,8 @@ import { useFormStatus } from "react-dom";
 import { startConversation } from "@/app/chat/actions";
 import { ChatIcon } from "@/components/places/search-icons";
 import { RouteTimeline } from "@/components/rides/route-timeline";
-import { PinSheetBodySkeleton } from "@/components/ui/skeleton";
 import { abbreviateStreet } from "@/lib/utils/format";
-import {
-  addDays,
-  todayInZone,
-  timezoneForState,
-} from "@/lib/pickup-tz";
+import { whenLine } from "@/lib/when-line";
 
 interface PinRide {
   id: string;
@@ -51,46 +46,6 @@ function SendButton() {
   );
 }
 
-/** Dotted 12h clock ("7.00 pm"), matching the pin pills. */
-function clockDots(hhmm: string): string {
-  const [h, m] = hhmm.split(":").map(Number);
-  const suffix = h < 12 ? "am" : "pm";
-  const h12 = h % 12 || 12;
-  return `${h12}.${String(m).padStart(2, "0")} ${suffix}`;
-}
-
-/** Header timing, always "Day · Time":
- *  "Today · Now" / "Today · Anytime" / "Today · 10.00 pm" /
- *  "Tomorrow · Anytime" / "Nov 20 · 10.00 pm". Days are pickup-local,
- *  same rule as the pills. */
-function whenLine(ride: PinRide): string {
-  const tz = timezoneForState(ride.from_state);
-  const today = todayInZone(tz);
-  const time =
-    ride.time_mode === "asap"
-      ? "Now"
-      : ride.time_mode === "anytime"
-        ? "Anytime"
-        : ride.ride_time
-          ? clockDots(ride.ride_time)
-          : "Anytime";
-  const day =
-    !ride.ride_date || ride.ride_date <= today
-      ? "Today"
-      : ride.ride_date === addDays(today, 1)
-        ? "Tomorrow"
-        : (() => {
-            const [y, m, d] = (ride.ride_date as string)
-              .split("-")
-              .map(Number);
-            return new Date(y, m - 1, d).toLocaleDateString("en-US", {
-              month: "short",
-              day: "numeric",
-            });
-          })();
-  return `${day} · ${time}`;
-}
-
 /** Street when the poster gave one, else city + state. */
 function endLabel(street: string | null, city: string, state: string): string {
   return street
@@ -112,7 +67,16 @@ function openerFor(type: string): string {
  * (kind · day · time), street-level route, owner row with the dock's
  * chat glyph as a shortcut into the 1:1 conversation.
  */
-export function PinSheet({ id }: { id: string }) {
+export function PinSheet({
+  id,
+  top,
+}: {
+  id: string;
+  /** CSS top offset override. The hail map frames pins at y=128 (136
+   *  default); the /rides list passes its header bottom instead, so
+   *  the sheet sits directly under the divider, no floating gap. */
+  top?: string;
+}) {
   const [ride, setRide] = useState<PinRide | null>(null);
   const [failed, setFailed] = useState(false);
   const [cardW] = useState(360);
@@ -135,8 +99,24 @@ export function PinSheet({ id }: { id: string }) {
     };
   }, [id]);
 
+  // Nothing visible while the fetch is in flight: rendering the
+  // empty glass shell first showed a skinny black bar in the card's
+  // place, then the card expanded into it. The sheet mounts once,
+  // complete, when the ride (or the failure) is known.
+  if (!ride && !failed) {
+    return (
+      <span className="sr-only" role="status">
+        Loading…
+      </span>
+    );
+  }
+
   return (
-    <div data-pin-sheet className="pointer-events-none fixed inset-x-0 top-[136px] z-[var(--z-chrome)] mx-auto flex w-full max-w-[480px] justify-center px-3">
+    <div
+      data-pin-sheet
+      style={top ? { top } : undefined}
+      className={`pointer-events-none fixed inset-x-0 z-[var(--z-chrome)] mx-auto flex w-full max-w-[480px] justify-center px-3 ${top ? "" : "top-[136px]"}`}
+    >
       <div
         style={{ width: cardW }}
         className="flex max-w-[calc(100vw-24px)] flex-col gap-[2px]"
@@ -147,11 +127,8 @@ export function PinSheet({ id }: { id: string }) {
         data-sheet-card
         className="glass-dark pointer-events-auto max-h-[240px] w-full overflow-y-auto rounded-[10px] px-3 pt-3 pb-[12px] opacity-90"
       >
-        <div className={`flex items-center gap-2 ${ride ? "reveal" : ""}`}>
+        <div className="flex items-center gap-2">
           <p className="min-w-0 flex-1 text-[15px] font-semibold text-content">
-            {!ride && !failed ? (
-              <span aria-hidden="true" className="skeleton block h-[18px] w-2/3 rounded" />
-            ) : null}
             {ride ? (
               <>
                 <span
@@ -166,7 +143,6 @@ export function PinSheet({ id }: { id: string }) {
             ) : null}
           </p>
         </div>
-        {!ride && !failed ? <PinSheetBodySkeleton /> : null}
         {failed ? (
           <p className="mt-8 text-center text-xs text-muted">
             Couldn&apos;t load this ride.
@@ -178,7 +154,7 @@ export function PinSheet({ id }: { id: string }) {
               from={endLabel(ride.from_street, ride.from_city, ride.from_state)}
               to={endLabel(ride.to_street, ride.to_city, ride.to_state)}
               title={`${endLabel(ride.from_street, ride.from_city, ride.from_state)} → ${endLabel(ride.to_street, ride.to_city, ride.to_state)}`}
-              className="reveal text-[12px] text-muted"
+              className="text-[12px] text-muted"
             />
           </>
         ) : null}
@@ -187,7 +163,7 @@ export function PinSheet({ id }: { id: string }) {
         ride.is_mine ? (
           <div
             role="status"
-            className="reveal glass-dark pointer-events-auto flex min-h-6 items-center justify-center rounded-[10px] p-2 opacity-90"
+            className="glass-dark pointer-events-auto flex min-h-6 items-center justify-center rounded-[10px] p-2 opacity-90"
           >
             <p className="text-[12px] text-white">
               This is your post — share its link so others can message you.
@@ -196,7 +172,7 @@ export function PinSheet({ id }: { id: string }) {
         ) : (
         <form
           action={startConversation}
-          className="reveal glass-dark pointer-events-auto flex items-center gap-2 rounded-[10px] p-2 opacity-90"
+          className="glass-dark pointer-events-auto flex items-center gap-2 rounded-[10px] p-2 opacity-90"
         >
           <input type="hidden" name="rideId" value={ride.id} />
           <input type="hidden" name="body" value={openerFor(ride.type)} />

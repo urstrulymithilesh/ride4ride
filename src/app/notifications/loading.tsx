@@ -13,7 +13,7 @@ export default function Loading() {
     >
       <span className="sr-only">Loading…</span>
       <PageHeaderSkeleton />
-      <div aria-hidden="true" className="card mt-4 space-y-4 p-5">
+      <div aria-hidden="true" className="card mt-4 space-y-4">
         <div>
           <Skeleton className="h-6 w-36" />
           <Skeleton className="mt-1 h-6 w-full" />

@@ -4,6 +4,7 @@ import {
   todayInZone,
   timezoneForState,
 } from "@/lib/pickup-tz";
+import { ageInYears } from "@/lib/validations/auth";
 
 /** Format meters as US miles, e.g. 92000 -> "57 mi". */
 export function formatDistance(meters: number | null | undefined): string | null {
@@ -45,20 +46,54 @@ export function formatClockDots(hhmm: string): string {
  * -> "East New York St"), so name words like "Saint" are never touched.
  */
 const STREET_SUFFIXES: Record<string, string> = {
+  alley: "Aly",
   avenue: "Ave",
   boulevard: "Blvd",
+  center: "Ctr",
   circle: "Cir",
+  cove: "Cv",
   court: "Ct",
+  crescent: "Cres",
+  creek: "Crk",
+  crossing: "Xing",
   drive: "Dr",
+  expressway: "Expy",
+  extension: "Ext",
+  freeway: "Fwy",
+  grove: "Grv",
+  harbor: "Hbr",
+  heights: "Hts",
+  highway: "Hwy",
+  island: "Is",
+  junction: "Jct",
+  lake: "Lk",
+  landing: "Lndg",
   lane: "Ln",
+  mountain: "Mtn",
+  orchard: "Orch",
   parkway: "Pkwy",
+  pine: "Pne",
   place: "Pl",
   plaza: "Plz",
+  point: "Pt",
+  port: "Prt",
+  ridge: "Rdg",
+  river: "Riv",
   road: "Rd",
+  shore: "Shr",
+  spring: "Spg",
   square: "Sq",
   street: "St",
+  summit: "Smt",
   terrace: "Ter",
+  trace: "Trce",
   trail: "Trl",
+  turnpike: "Tpke",
+  valley: "Vly",
+  viaduct: "Viad",
+  view: "Vw",
+  village: "Vlg",
+  vista: "Vis",
 };
 
 export function abbreviateStreet(street: string | null): string | null {
@@ -119,14 +154,7 @@ export function formatPlace(
  */
 export function formatAge(ymd: string | null, now: Date = new Date()): number | null {
   if (!ymd) return null;
-  const [y, m, d] = ymd.split("-").map(Number);
-  if (!y || !m || !d) return null;
-  let age = now.getFullYear() - y;
-  const beforeBirthday =
-    now.getMonth() + 1 < m ||
-    (now.getMonth() + 1 === m && now.getDate() < d);
-  if (beforeBirthday) age -= 1;
-  return age >= 0 ? age : null;
+  return ageInYears(ymd, now);
 }
 
 /** "Mon YYYY" for "Joined Nov 2026". Empty string when unusable. */
@@ -134,6 +162,23 @@ export function formatJoined(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
   return d.toLocaleDateString("en-US", { month: "short", year: "numeric" });
+}
+
+const MONTHS_SHORT = [
+  "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+  "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+];
+
+/**
+ * YYYY-MM-DD -> "5 Jan 2002" for display — the same rendering the
+ * DobPicker button shows, so view and edit mode agree. "—" when there
+ * is no usable date.
+ */
+export function formatDob(ymd: string | null): string {
+  if (!ymd) return "—";
+  const [y, m, d] = ymd.split("-").map(Number);
+  if (!y || !m || !d || m < 1 || m > 12) return "—";
+  return `${d} ${MONTHS_SHORT[m - 1]} ${y}`;
 }
 
 /**

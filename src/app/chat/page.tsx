@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { formatPlace } from "@/lib/utils/format";
 import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState, EmptyStateLink } from "@/components/ui/empty-state";
 import { ChatList, type ChatListItem } from "@/components/chat/chat-list";
@@ -10,6 +9,7 @@ export const metadata: Metadata = { title: "Chats" };
 
 interface RideRoute {
   id: string;
+  type: "offer" | "get";
   from_city: string;
   from_state: string;
   to_city: string;
@@ -95,15 +95,20 @@ export default async function MessagesPage() {
   const rideIds = [...new Set(convos.map((c) => c.ride_id).filter(Boolean))] as string[];
   const convoIds = convos.map((c) => c.id);
 
-  const [{ data: profiles }, { data: rides }, { data: recentMessages }, { data: reads }] =
-    await Promise.all([
+  const [
+    { data: profiles },
+    { data: rides },
+    { data: recentMessages },
+    { data: reads },
+    { data: nicknames },
+  ] = await Promise.all([
       otherIds.length
-        ? supabase.from("profiles").select("id, display_name").in("id", otherIds)
-        : Promise.resolve({ data: [] as { id: string; display_name: string }[] }),
+        ? supabase.from("profiles").select("id, display_name, gender").in("id", otherIds)
+        : Promise.resolve({ data: [] as { id: string; display_name: string; gender: string | null }[] }),
       rideIds.length
         ? supabase
             .from("rides")
-            .select("id, from_city, from_state, to_city, to_state")
+            .select("id, type, from_city, from_state, to_city, to_state")
             .in("id", rideIds)
             .returns<RideRoute[]>()
         : Promise.resolve({ data: [] as RideRoute[] }),
@@ -123,11 +128,20 @@ export default async function MessagesPage() {
             .in("conversation_id", convoIds)
             .returns<ReadRow[]>()
         : Promise.resolve({ data: [] as ReadRow[] }),
+      supabase
+        .from("conversation_nicknames")
+        .select("conversation_id, nickname")
+        .eq("user_id", user.id)
+        .returns<Array<{ conversation_id: string; nickname: string }>>(),
     ]);
 
   const nameById = new Map((profiles ?? []).map((p) => [p.id, p.display_name]));
+  const genderById = new Map((profiles ?? []).map((p) => [p.id, p.gender ?? null]));
   const rideById = new Map((rides ?? []).map((r) => [r.id, r]));
   const readByConvo = new Map((reads ?? []).map((r) => [r.conversation_id, r.last_read_at]));
+  const nicknameByConvo = new Map(
+    (nicknames ?? []).map((n) => [n.conversation_id, n.nickname]),
+  );
 
   // recentMessages is newest-first; first hit per convo is the latest.
   const lastByConvo = new Map<string, MessageRow>();
@@ -159,10 +173,9 @@ export default async function MessagesPage() {
       participant_two: c.participant_two,
       created_at: c.created_at,
       otherId,
-      otherName: nameById.get(otherId) ?? "A member",
-      routeLabel: ride
-        ? `${formatPlace(ride.from_city, ride.from_state)} → ${formatPlace(ride.to_city, ride.to_state)}`
-        : null,
+      otherName: nicknameByConvo.get(c.id) ?? nameById.get(otherId) ?? "A member",
+      otherGender: genderById.get(otherId) ?? null,
+      rideType: ride?.type ?? null,
       lastBody: last?.body ?? null,
       lastHasImage: Boolean(last?.image_url),
       lastAt: last?.created_at ?? null,

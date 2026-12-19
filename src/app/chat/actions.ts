@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getUser } from "@/lib/auth";
 import {
+  CHAT_BUCKET,
   isAllowedImagePath,
   MAX_MESSAGE_LENGTH,
 } from "@/lib/chat";
@@ -109,6 +110,8 @@ export async function sendMessage(input: {
   conversationId: string;
   body: string;
   imagePath: string | null;
+  /** Optional quoted message id; must belong to this conversation. */
+  replyToId?: string | null;
 }): Promise<SendResult> {
   const user = await getUser();
   if (!user) return { error: "You're not signed in." };
@@ -127,6 +130,20 @@ export async function sendMessage(input: {
   }
 
   const supabase = await createClient();
+
+  // Reply target must exist in THIS conversation (session client, so
+  // RLS already hides anything the caller isn't a participant of).
+  const replyToId = input.replyToId || null;
+  if (replyToId) {
+    const { data: target, error: targetError } = await supabase
+      .from("messages")
+      .select("conversation_id")
+      .eq("id", replyToId)
+      .maybeSingle<{ conversation_id: string }>();
+    if (targetError || !target || target.conversation_id !== input.conversationId) {
+      return { error: "Couldn't reply to that message." };
+    }
+  }
 
   // Spam control (T-3): 60 sends per 5 min per user. FAIL-OPEN at every
   // layer — a broken limiter (missing package, DB hiccup) must never
@@ -150,8 +167,11 @@ export async function sendMessage(input: {
       sender_id: user.id,
       body: text || null,
       image_url: input.imagePath || null,
+      // Omitted entirely for plain messages so sending keeps working
+      // on a database that hasn't applied 0038 yet.
+      ...(replyToId ? { reply_to_id: replyToId } : {}),
     })
-    .select("id, conversation_id, sender_id, body, image_url, created_at, auto_delete_at")
+    .select("id, conversation_id, sender_id, body, image_url, reply_to_id, edited_at, created_at, auto_delete_at")
     .single<Message>();
 
   if (error) return { error: "Couldn't send the message. Please try again." };
@@ -185,6 +205,52 @@ export async function sendMessage(input: {
 export interface RevealResult {
   error?: string;
   reveal?: RideReveal;
+}
+
+/**
+ * Delete a conversation the caller participates in (RLS hides others'
+ * conversations, so a miss just redirects home). Images go first via
+ * the session client (Storage RLS: participants may delete), then the
+ * row — messages cascade. Best-effort on images: a failed cleanup is
+ * logged, never allowed to block the delete the user asked for.
+ */
+export async function deleteConversation(formData: FormData): Promise<void> {
+  const user = await getUser();
+  const conversationId = String(formData.get("conversationId") ?? "");
+  if (!user) redirect(`/login?redirectTo=/chat`);
+  if (!conversationId) redirect("/chat");
+
+  const supabase = await createClient();
+
+  const { data: convo } = await supabase
+    .from("conversations")
+    .select("id")
+    .eq("id", conversationId)
+    .maybeSingle<{ id: string }>();
+  if (!convo) redirect("/chat");
+
+  try {
+    const { data: files } = await supabase.storage.from(CHAT_BUCKET).list(conversationId);
+    const paths = (files ?? []).map((f) => `${conversationId}/${f.name}`);
+    if (paths.length > 0) {
+      const { error: removeError } = await supabase.storage.from(CHAT_BUCKET).remove(paths);
+      if (removeError) {
+        console.error("[deleteConversation] image cleanup failed:", removeError.message, {
+          conversationId,
+        });
+      }
+    }
+  } catch (e) {
+    console.error("[deleteConversation] image cleanup threw:", (e as Error)?.message ?? e, {
+      conversationId,
+    });
+  }
+
+  const { error } = await supabase.from("conversations").delete().eq("id", conversationId);
+  if (error) {
+    console.error("[deleteConversation] delete failed:", error.message, { conversationId });
+  }
+  redirect("/chat");
 }
 
 /**

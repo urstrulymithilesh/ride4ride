@@ -1,8 +1,10 @@
-import { BrowseRidesPage } from "./rides/page";
+import { BrowseRidesPage } from "../rides/page";
 
 /**
  * Landing page: `/` is the need-ride (hail) feed. `/rides` serves
  * ride-available — the route picks the type, never the URL.
+ * Lives in the (home) group, separate from the global fallback in
+ * app/loading.tsx.
  */
 export default async function Home({
   searchParams,

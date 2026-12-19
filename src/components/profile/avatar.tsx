@@ -29,8 +29,8 @@ export function Avatar({
       <span
         aria-label={alt}
         role="img"
-        style={{ width: size, height: size }}
-        className="flex shrink-0 items-center justify-center rounded-full bg-app/70 text-lg font-bold text-content"
+        style={{ width: size, height: size, fontSize: Math.round(size * 0.35) }}
+        className="flex shrink-0 items-center justify-center rounded-full border border-hairline bg-app font-bold text-content"
       >
         {(alt || "?").trim().charAt(0).toUpperCase() || "?"}
       </span>

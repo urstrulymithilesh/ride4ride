@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { PlaceAutocomplete } from "@/components/places/place-autocomplete";
 import { SearchIcon } from "@/components/places/search-icons";
 
@@ -29,21 +29,31 @@ export function SearchForm({
   type,
   fromDefault,
   toDefault,
+  bottomDropdownAnchorSelector,
 }: {
   type: string;
   fromDefault: string;
   toDefault: string;
+  /** Bottom field's list opens 2px below the element this selects
+   *  (the /rides header hairline under the bar). Hail passes none. */
+  bottomDropdownAnchorSelector?: string;
 }) {
   const router = useRouter();
+
+  // While a search field is in use the feed content hides (see the
+  // r4r-searching rules in globals.css); never leak the body class
+  // past this form's lifetime.
+  useEffect(() => {
+    return () => {
+      document.body.classList.remove("r4r-searching");
+    };
+  }, []);
+
   const [from, setFrom] = useState(fromDefault);
   const [to, setTo] = useState(toDefault);
-  // The pickup counts as chosen only via a dropdown pick (or a shared
-  // link, which seeds fromDefault). Typed-but-uncommitted text does not
-  // unlock drop off.
-  const [pickedFrom, setPickedFrom] = useState<string | null>(
-    fromDefault.trim() ? fromDefault : null,
-  );
-  const toLocked = !pickedFrom;
+  // The two fields are independent: either can be searched on its own
+  // (destination-only shows posts with that destination), and clearing
+  // one never wipes the other.
 
   const runSearch = (f: string, t: string) => {
     // The tab is the route: hail lives at /, cars at /rides.
@@ -62,35 +72,17 @@ export function SearchForm({
     runSearch(side === "from" ? value : from, side === "to" ? value : to);
   };
 
-  // Dropdown picks commit. Only a pickup pick unlocks drop off.
+  // Dropdown picks commit immediately, either field on its own.
   const pick = (side: "from" | "to", opt: { title: string }) => {
-    if (side === "from") setPickedFrom(opt.title);
     commit(side, opt.title);
   };
 
   const change = (side: "from" | "to", v: string) => {
-    if (side === "from") {
-      setFrom(v);
-      // Clearing pickup cascades: drop off loses its origin context, so
-      // it clears too instead of filtering on its own. Editing pickup
-      // away from the picked value merely locks drop off (no navigation
-      // mid-typing).
-      if (!v.trim()) {
-        setPickedFrom(null);
-        if (to.trim()) setTo("");
-        runSearch("", "");
-        return;
-      }
-      if (v !== pickedFrom) {
-        setPickedFrom(null);
-        if (to.trim()) setTo("");
-      }
-    } else {
-      setTo(v);
-    }
+    if (side === "from") setFrom(v);
+    else setTo(v);
     // Clearing a field (X or select-all-delete) re-runs the search
-    // without it. Mid-typing values never navigate — only picks,
-    // submits, swaps, and clears do.
+    // without it, keeping the other field's filter. Mid-typing values
+    // never navigate — only picks, submits, swaps, and clears do.
     if (!v.trim()) {
       runSearch(side === "from" ? "" : from, side === "to" ? "" : to);
     }
@@ -101,9 +93,6 @@ export function SearchForm({
     (document.activeElement as HTMLElement | null)?.blur?.();
     setFrom(to);
     setTo(from);
-    // A swap deliberately places both values, so the incoming pickup
-    // counts as chosen and drop off stays usable.
-    setPickedFrom(to.trim() ? to : null);
     runSearch(to, from);
   };
 
@@ -112,26 +101,14 @@ export function SearchForm({
     value: string,
     label: string,
   ) => {
-    const locked = side === "to" && toLocked;
     return (
-      // Each field is a full-width 32px row; the 30px input pins toward
-      // the divider (bottom-aligned above, top-aligned below) so the
-      // placeholder sits close to the divider — flex alignment, which
-      // is deterministic in every browser. The magnifier sits
+      // Each field is a full-width 36px row with the input filling it,
+      // so the placeholder text sits centered with equal padding
+      // above and below it in both rows. The magnifier sits
       // permanently at the row's left edge, before the text; once
       // there's a value the built-in clear X also appears at the
-      // right. The locked dim covers icon + text alike.
-      <div
-        className={`relative flex h-8 min-w-0 ${
-          side === "from" ? "items-end" : "items-start"
-        } ${locked ? "opacity-40" : ""}`}
-        onClick={(e) => {
-          // Clicks on the row strip outside the (shorter) input still
-          // focus it; clicks on the input/clear/dropdown pass through.
-          if (e.target === e.currentTarget)
-            e.currentTarget.querySelector("input")?.focus();
-        }}
-      >
+      // right.
+      <div className="relative min-w-0">
         <PlaceAutocomplete
           value={value}
           onValueChange={(v) => change(side, v)}
@@ -141,14 +118,15 @@ export function SearchForm({
           submitOnPick
           onSubmit={(opt) => pick(side, opt)}
           clearable
-          disabled={locked}
-          inputClassName="h-[30px] w-full bg-transparent pl-[28px] pr-10 text-[16px] leading-[20px] text-white outline-none placeholder:text-white/50 focus:outline-none disabled:cursor-not-allowed"
+          anchorToDivider={side === "from"}
+          dropdownBottomAnchorSelector={
+            side === "to" ? bottomDropdownAnchorSelector : undefined
+          }
+          inputClassName="h-9 w-full bg-transparent pl-[28px] pr-10 text-[16px] leading-[20px] text-white outline-none placeholder:text-center placeholder:text-white/35 focus:outline-none disabled:cursor-not-allowed"
         />
         <span
           aria-hidden="true"
-          className={`pointer-events-none absolute left-0 -translate-y-1/2 text-white/40 ${
-              side === "from" ? "top-[17px]" : "top-[15px]"
-            }`}
+          className="pointer-events-none absolute left-0 top-1/2 -translate-y-1/2 text-white/40"
         >
           <SearchIcon size={16} />
         </span>
@@ -164,13 +142,15 @@ export function SearchForm({
         (document.activeElement as HTMLElement | null)?.blur?.();
         runSearch(from, to);
       }}
-      onFocus={() =>
+      onFocus={() => {
+        document.body.classList.add("r4r-searching");
         window.dispatchEvent(
           new CustomEvent(CHIP_PANEL_EVENT, { detail: true }),
-        )
-      }
+        );
+      }}
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+          document.body.classList.remove("r4r-searching");
           window.dispatchEvent(
             new CustomEvent(CHIP_PANEL_EVENT, { detail: false }),
           );
@@ -179,25 +159,33 @@ export function SearchForm({
     >
       {/* Stacked two-row bar: route dots on the left rail, hairline
           divider between the rows, magnifiers at each row's left edge,
-          vertical swap at the far right. Rows are 32px; the rail's
-          14px top/bottom padding centers each 6px dot on its
+          vertical swap at the far right. Rows are 36px; the rail's
+          15px top/bottom padding centers each 6px dot on its
           row (same rail as RouteTimeline, shimmer included). Width
           caps at the 480 app column. */}
-      <div
-        data-dropdown-below
-        className="flex w-[570px] max-w-full items-stretch rounded-[12px] border border-white/25 bg-black px-2"
-      >
+      <div className="flex w-[570px] max-w-full items-stretch rounded-[12px] bg-black pl-0">
         <div
           aria-hidden="true"
-          className="flex shrink-0 flex-col items-center pb-[14px] pt-[14px]"
+          className="flex shrink-0 flex-col items-center pb-[15px] pt-[15px]"
         >
           <span className="r4r-route-dot size-1.5 rounded-full border border-white/50" />
           <span className="r4r-route-line w-px flex-1 bg-white/25" />
           <span className="r4r-route-dot r4r-route-dot-late size-1.5 rounded-full border border-white/50" />
         </div>
-        <div className="ml-2 flex min-w-0 flex-1 flex-col">
+        {/* The fields column carries data-dropdown-below so each
+            field's list hangs off this column: same width and left
+            edge as the hairline divider between the two searches. */}
+        <div
+          data-dropdown-below
+          data-search-fields
+          className="ml-2 flex min-w-0 flex-1 flex-col"
+        >
           {field("from", from, "Pickup")}
-          <div aria-hidden="true" className="h-[0.5px] bg-white/15" />
+          <div
+            aria-hidden="true"
+            data-search-divider
+            className="h-[0.5px] bg-white/15"
+          />
           {field("to", to, "Drop off")}
         </div>
         <button
@@ -205,9 +193,10 @@ export function SearchForm({
           onClick={swap}
           disabled={!from.trim() && !to.trim()}
           aria-label="Swap pickup and drop off"
-          className="flex w-9 shrink-0 items-center justify-center text-white/70 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+          className="flex w-9 shrink-0 items-center justify-end pr-1 text-white/70 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
         >
           <svg
+            className="rotate-90"
             width="20"
             height="20"
             viewBox="0 0 24 24"
@@ -218,10 +207,10 @@ export function SearchForm({
             strokeLinejoin="round"
             aria-hidden="true"
           >
-            <path d="M7 20V6" />
-            <path d="m3 10 4-4 4 4" />
-            <path d="M17 4v16" />
-            <path d="m13 16 4 4 4-4" />
+            <polyline points="17 1 21 5 17 9" />
+            <path d="M3 11V9a4 4 0 0 1 4-4h14" />
+            <polyline points="7 23 3 19 7 15" />
+            <path d="M21 13v2a4 4 0 0 1-4 4H3" />
           </svg>
         </button>
       </div>

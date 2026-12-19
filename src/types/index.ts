@@ -161,6 +161,15 @@ export interface Message {
   sender_id: string;
   body: string | null;
   image_url: string | null; // image only — no video/audio
+  reply_to_id: string | null; // quoted message, same conversation (0038)
+  edited_at: string | null; // null until the sender edits the body (0041)
   created_at: string;
   auto_delete_at: string;
+}
+
+/** One user's emoji reaction to a message (0039). */
+export interface MessageReaction {
+  message_id: string;
+  user_id: string;
+  emoji: string;
 }

@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   PlaceAutocomplete,
@@ -13,6 +12,7 @@ import {
   type LocationStatus,
   type ViewerCoords,
 } from "./location-context";
+import { UsaMapSkeleton } from "@/components/ui/skeleton";
 
 /**
  * Device location gate.
@@ -78,17 +78,17 @@ function writeCache(coords: ViewerCoords) {
   }
 }
 
-function CrosshairIcon() {
+function CrosshairIcon({ size = 42 }: { size?: number }) {
   return (
     <svg
-      width="42"
-      height="42"
+      width={size}
+      height={size}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
       strokeWidth="1.4"
       aria-hidden="true"
-      className="text-white"
+      className="text-content"
     >
       <circle cx="12" cy="12" r="7" />
       <circle cx="12" cy="12" r="1.8" fill="currentColor" stroke="none" />
@@ -288,12 +288,12 @@ export function LocationProvider({ children }: { children: React.ReactNode }) {
   > = {
     checking: {
       title: "Finding you",
-      body: "Asking your browser for a city-level location.",
+      body: "",
       action: null,
     },
     prompt: {
       title: "Find rides near you",
-      body: "ride4ride needs your location to center the map and sort rides by distance. Allow it, or choose a city manually.",
+      body: "ride4ride needs your location to center the map and sort rides by distance.",
       action: "Allow location",
     },
     denied: {
@@ -303,7 +303,7 @@ export function LocationProvider({ children }: { children: React.ReactNode }) {
     },
     error: {
       title: "Couldn't get your location",
-      body: "Turn on location services, check your connection, then try again. Or choose a city manually.",
+      body: "Turn on location services, check your connection, then try again.",
       action: "Try again",
     },
     unsupported: {
@@ -330,14 +330,11 @@ export function LocationProvider({ children }: { children: React.ReactNode }) {
           aria-labelledby="location-gate-title"
           className="fixed inset-0 z-[100] flex flex-col items-center justify-center overflow-y-auto bg-app px-8 py-10 text-center"
         >
-          <span className="flex h-16 w-16 items-center justify-center rounded-full border border-white/25">
-            <CrosshairIcon />
-          </span>
           {manualOpen ? (
             <>
               <h1
                 id="location-gate-title"
-                className="mt-5 text-xl font-semibold text-white"
+                className="mt-5 text-xl font-semibold text-content"
               >
                 Set your location
               </h1>
@@ -378,52 +375,60 @@ export function LocationProvider({ children }: { children: React.ReactNode }) {
             </>
           ) : (
             <>
-              <h1
-                id="location-gate-title"
-                className="mt-5 text-xl font-semibold text-white"
-              >
-                {message.title}
-              </h1>
-              <p className="mt-2 max-w-xs text-sm leading-relaxed text-muted">
-                {message.body}
-              </p>
-              {message.action ? (
-                <button
-                  type="button"
-                  onClick={() => requestPosition()}
-                  className="btn btn-primary mt-6 min-h-11 px-6 text-sm"
-                >
-                  {message.action}
-                </button>
-              ) : gateStatus === "checking" ? (
-                <p className="mt-6 text-xs text-faint" aria-live="polite">
-                  Checking location…
-                </p>
-              ) : null}
-              {/* Always available, even mid-check: a manual city is the
-                  escape hatch if the browser never answers. */}
-              <button
-                type="button"
-                onClick={() => setManualOpen(true)}
-                className="mt-4 text-xs font-medium text-muted underline decoration-1 underline-offset-4 hover:text-content"
-              >
-                Choose a city instead
-              </button>
+              {pathname === "/" ? (
+                <UsaMapSkeleton className="w-[min(84vw,400px)]" />
+              ) : (
+                <span className="flex h-16 w-16 items-center justify-center rounded-full border border-white/25">
+                  <CrosshairIcon />
+                </span>
+              )}
+              {gateStatus === "checking" ? (
+                <h1 id="location-gate-title" className="sr-only">
+                  {message.title}
+                </h1>
+              ) : (
+                <>
+                  <div className="mt-5 flex items-center justify-center gap-2">
+                    <CrosshairIcon size={22} />
+                    <h1
+                      id="location-gate-title"
+                      className="text-xl font-semibold text-content"
+                    >
+                      {message.title}
+                    </h1>
+                  </div>
+                  {message.body ? (
+                    <p className="mt-2 max-w-xs text-sm leading-relaxed text-muted">
+                      {message.body}
+                    </p>
+                  ) : null}
+                  {message.action ? (
+                    <button
+                      type="button"
+                      onClick={() => requestPosition()}
+                      className="btn btn-primary mt-6 min-h-11 px-6 text-sm"
+                    >
+                      {message.action}
+                    </button>
+                  ) : null}
+                  {/* Manual city only once permission is actually refused
+                      (denied) or impossible (unsupported: insecure origin /
+                      no geolocation API). While checking or before the
+                      prompt is answered there is no escape button — the
+                      browser's own allow/deny choice comes first. */}
+                  {gateStatus === "denied" || gateStatus === "unsupported" ? (
+                    <button
+                      type="button"
+                      onClick={() => setManualOpen(true)}
+                      className="mt-4 text-xs font-medium text-muted underline decoration-1 underline-offset-4 hover:text-content"
+                    >
+                      Choose a city instead
+                    </button>
+                  ) : null}
+                </>
+              )}
             </>
           )}
-          <p className="mt-6 max-w-xs text-[11px] leading-relaxed text-faint">
-            Your location stays on this device and is remembered for 30 days so
-            You aren&apos;t asked every time. We use it only to center the map
-            and sort rides by distance.
-          </p>
-          <div className="mt-3 flex items-center gap-2 text-[11px] text-faint">
-            <Link
-              href="/privacy-terms"
-              className="underline decoration-1 underline-offset-4 hover:text-muted"
-            >
-              Privacy & Terms
-            </Link>
-          </div>
         </div>
       ) : null}
     </LocationContext.Provider>

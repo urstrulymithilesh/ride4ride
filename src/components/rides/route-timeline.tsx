@@ -9,12 +9,15 @@ export function RouteTimeline({
   to,
   title,
   className = "",
+  rowGap = "gap-2",
 }: {
   from: string;
   to: string;
   title?: string;
   /** Size/color inherit — callers pass text-[..] text-.. as before. */
   className?: string;
+  /** Minimum gap between the two address rows. */
+  rowGap?: string;
 }) {
   return (
     <div title={title} className={`flex gap-2.5 ${className}`}>
@@ -26,7 +29,7 @@ export function RouteTimeline({
         <span className="r4r-route-line w-px flex-1 bg-white/25" />
         <span className="r4r-route-dot r4r-route-dot-late size-1.5 rounded-full border border-white/50" />
       </div>
-      <div className="flex min-w-0 flex-1 flex-col justify-between gap-2 py-px leading-snug">
+      <div className={`flex min-w-0 flex-1 flex-col justify-between ${rowGap} py-px leading-snug`}>
         <p className="wrap-anywhere">
           <span className="sr-only">Pickup: </span>
           {from}

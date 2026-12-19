@@ -8,6 +8,10 @@ import { getUser } from "@/lib/auth";
 import {
   normalizePhone,
   validateDateOfBirth,
+  validateDisplayName,
+  validateEmailAddress,
+  validateGender,
+  validatePassword,
   type FieldErrors,
 } from "@/lib/validations/auth";
 
@@ -19,36 +23,16 @@ export interface ProfileState {
   message?: string;
 }
 
-function validateDisplayName(displayName: string): string | null {
-  if (displayName.length < 2)
-    return "Display name must be at least 2 characters.";
-  if (displayName.length > 50)
-    return "Display name must be 50 characters or fewer.";
-  return null;
-}
-
+// Phone stays local and loose on purpose: settings stores a contact
+// number (formatting tolerated), while signup phone is the auth
+// credential and goes through normalizePhone's strict E.164 rule.
+// Display name / email / gender use the shared validators in
+// lib/validations/auth so wording and limits match signup exactly.
+// (Email detachment rules live in updateProfile below.)
 function validatePhone(phone: string): string | null {
   if (!phone) return null;
   if (!/^[+()\-.\s\d]{7,20}$/.test(phone))
     return "Enter a valid phone number.";
-  return null;
-}
-
-function validateEmailAddress(email: string): string | null {
-  // Empty is allowed: phone-only accounts have no email, and nobody is
-  // forced to add one to save their profile. Once an email IS attached,
-  // Supabase Auth offers no supported way to detach it, so updateProfile
-  // below rejects clearing an existing address instead of pretending.
-  if (!email) return null;
-  if (!/^\S+@\S+\.\S+$/.test(email))
-    return "Enter a valid email address.";
-  return null;
-}
-
-function validateGender(gender: string): string | null {
-  if (!gender) return "Choose male or female.";
-  if (gender !== "male" && gender !== "female")
-    return "Choose male or female.";
   return null;
 }
 
@@ -138,7 +122,7 @@ export async function updateProfile(
       // is saved.
       return {
         error:
-          "couldn't save — New profile fields aren't ready yet (database update pending). Please try again later.",
+          "Couldn't save — new profile fields aren't ready yet (database update pending). Please try again later.",
       };
     }
     return { error: "Couldn't save your profile. Please try again." };
@@ -173,8 +157,8 @@ export async function changePassword(
   const confirm = String(formData.get("confirmPassword") ?? "");
 
   const fieldErrors: FieldErrors = {};
-  if (next.length < 8)
-    fieldErrors.newPassword = "Password must be at least 8 characters.";
+  const passwordError = validatePassword(next);
+  if (passwordError) fieldErrors.newPassword = passwordError;
   else if (next !== confirm)
     fieldErrors.confirmPassword = "Passwords don't match.";
   if (Object.keys(fieldErrors).length > 0) return { fieldErrors };

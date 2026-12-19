@@ -1,6 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
+import { FieldError } from "@/components/ui/text-field";
+
+/** Display label for a stored gender value — one wording site-wide. */
+export function genderLabel(value: string): string {
+  return value === "female" ? "Female" : value === "male" ? "Male" : "—";
+}
 
 /**
  * Shared Male/Female selector — the single source for gender input
@@ -13,17 +19,27 @@ export function GenderSelect({
   defaultValue = "",
   error,
   compact = false,
+  hideLabel = false,
 }: {
   defaultValue?: string;
   error?: string;
   /** Compact keeps mobile 44px height everywhere (no sm: upscale). */
   compact?: boolean;
+  /** Mirrors TextField: signup hides labels, settings shows them. */
+  hideLabel?: boolean;
 }) {
   const [value, setValue] = useState(defaultValue);
+  const labelId = useId();
   return (
     <div className="flex flex-col gap-1.5">
+      <span
+        id={labelId}
+        className={`text-sm font-medium text-content ${hideLabel ? "sr-only" : ""}`}
+      >
+        Gender
+      </span>
       <input type="hidden" name="gender" value={value} />
-      <div className="flex gap-2" role="group" aria-label="Gender">
+      <div className="flex gap-2" role="group" aria-labelledby={labelId}>
         {(["male", "female"] as const).map((g) => (
           <button
             key={g}
@@ -36,15 +52,15 @@ export function GenderSelect({
                 : "border-hairline text-muted hover:bg-white/10 hover:text-content"
             }`}
           >
-            {g === "male" ? "Male" : "Female"}
+            {genderLabel(g)}
           </button>
         ))}
       </div>
       {error ? (
-        <p className="text-xs text-danger" role="alert">
-          {error}
-        </p>
-      ) : null}
+        <FieldError>{error}</FieldError>
+      ) : hideLabel ? null : (
+        <p className="text-xs text-muted">Picks your default avatar.</p>
+      )}
     </div>
   );
 }

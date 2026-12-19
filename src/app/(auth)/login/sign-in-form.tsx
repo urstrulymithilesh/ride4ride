@@ -4,6 +4,7 @@ import { useActionState } from "react";
 import { signIn, type AuthState } from "@/app/(auth)/actions";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { TextField } from "@/components/ui/text-field";
+import { FormStatus } from "@/components/ui/form-status";
 
 const initialState: AuthState = {};
 
@@ -41,11 +42,7 @@ export function SignInForm({
         required
         hideLabel
       />
-      {error ? (
-        <p className="text-sm text-danger" role="alert">
-          {error}
-        </p>
-      ) : null}
+      <FormStatus error={error} />
       <SubmitButton pendingText="Logging in…">Log in</SubmitButton>
     </form>
   );

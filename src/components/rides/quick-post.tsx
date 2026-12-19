@@ -5,6 +5,7 @@ import { createPortal, useFormStatus } from "react-dom";
 import { submitQuickPost } from "@/app/rides/actions";
 import { PlaceAutocomplete } from "@/components/places/place-autocomplete";
 import { ClearIcon } from "@/components/places/search-icons";
+import { FormStatus } from "@/components/ui/form-status";
 import { RouteTimeline } from "@/components/rides/route-timeline";
 import { addDays } from "@/lib/pickup-tz";
 
@@ -970,16 +971,15 @@ export function QuickPost({
                     />
                   </fieldset>
 
-                  {state.error ? (
-                    <p className="text-center text-sm text-danger" role="alert">
-                      {state.error}
-                    </p>
-                  ) : null}
-                  {state.fieldErrors ? (
-                    <p className="text-center text-sm text-danger" role="alert">
-                      {Object.values(state.fieldErrors)[0]}
-                    </p>
-                  ) : null}
+                  <FormStatus error={state.error} className="text-center" />
+                  <FormStatus
+                    error={
+                      state.fieldErrors
+                        ? Object.values(state.fieldErrors)[0]
+                        : undefined
+                    }
+                    className="text-center"
+                  />
 
                   <div className="flex gap-2">
                     <BackButton onBack={() => setStep(3)} className="sm:min-h-12" />

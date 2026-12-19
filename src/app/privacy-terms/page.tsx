@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { BackButton } from "@/components/ui/back-button";
+import { PageHeader } from "@/components/ui/page-header";
 
 export const metadata: Metadata = { title: "Privacy & Terms" };
 
@@ -10,14 +10,8 @@ export const metadata: Metadata = { title: "Privacy & Terms" };
  */
 export default function PrivacyTermsPage() {
   return (
-    <main className="w-full flex-1 px-5 py-4">
-      <div className="flex items-center gap-3">
-        <BackButton fallback="/" />
-        <h1 className="flex-1 text-center text-[17px] font-semibold text-content">
-          Privacy & Terms
-        </h1>
-        <span aria-hidden="true" className="block h-11 w-11 shrink-0" />
-      </div>
+    <main className="mx-auto w-full max-w-xl flex-1 px-5 py-4">
+      <PageHeader title="Privacy & Terms" backFallback="/" />
       <div className="mb-6 mt-4 rounded-xl bg-danger-soft p-3 text-sm text-content">
         <strong>Placeholder — not legal advice.</strong> These templates
         reflect how the app is built, but a qualified attorney should review
@@ -25,7 +19,6 @@ export default function PrivacyTermsPage() {
         they apply) before launch.
       </div>
 
-      <h1 className="sr-only">Privacy & Terms</h1>
       <p className="mt-2 text-sm text-muted">Last updated: (date).</p>
 
       <h2 className="mt-8 text-[15px] font-semibold text-content">Privacy</h2>

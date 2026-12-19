@@ -4,11 +4,45 @@ import { useActionState } from "react";
 import Link from "next/link";
 import { signUp, type AuthState } from "@/app/(auth)/actions";
 import { SubmitButton } from "@/components/ui/submit-button";
-import { TextField } from "@/components/ui/text-field";
+import { FieldError, TextField } from "@/components/ui/text-field";
 import { GenderSelect } from "@/components/profile/gender-select";
+import { FormStatus } from "@/components/ui/form-status";
 import { DobPicker } from "./dob-picker";
 
 const initialState: AuthState = {};
+
+/** One consent checkbox row (label + input + inline error). The two
+ *  consents below stay separate instances — see the comment at the
+ *  call site for why they must not be bundled. */
+function ConsentCheckbox({
+  id,
+  error,
+  children,
+}: {
+  id: string;
+  error?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <label
+        htmlFor={id}
+        className="flex cursor-pointer items-start gap-2.5 text-sm text-content"
+      >
+        <input
+          id={id}
+          name={id}
+          type="checkbox"
+          required
+          aria-describedby={error ? `${id}-error` : undefined}
+          className="mt-0.5 size-4 shrink-0"
+        />
+        <span>{children}</span>
+      </label>
+      {error ? <FieldError id={`${id}-error`}>{error}</FieldError> : null}
+    </div>
+  );
+}
 
 export function SignUpForm({ redirectTo }: { redirectTo: string }) {
   const [state, formAction] = useActionState(signUp, initialState);
@@ -82,7 +116,7 @@ export function SignUpForm({ redirectTo }: { redirectTo: string }) {
       <DobPicker error={state.fieldErrors?.dob} />
       {/* Gender picks the default avatar. Required: every profile gets
           a face on day one. Shared with settings so the two stay identical. */}
-      <GenderSelect error={state.fieldErrors?.gender} />
+      <GenderSelect hideLabel error={state.fieldErrors?.gender} />
       {/* Two SEPARATE consents, deliberately not combined. Bundling them
           would mean a user can only ever be shown to have agreed to the
           pair, never to either on its own. Both are recorded on the
@@ -90,70 +124,24 @@ export function SignUpForm({ redirectTo }: { redirectTo: string }) {
           above is collected for the age shown on profiles; the checkbox
           below is the 18+ attestation. */}
       <div className="flex flex-col gap-3">
-        <div className="flex flex-col gap-1.5">
-          <label
-            htmlFor="ageConfirmed18"
-            className="flex cursor-pointer items-start gap-2.5 text-sm text-content"
-          >
-            <input
-              id="ageConfirmed18"
-              name="ageConfirmed18"
-              type="checkbox"
-              required
-              aria-describedby={
-                state.fieldErrors?.ageConfirmed18 ? "ageConfirmed18-error" : undefined
-              }
-              className="mt-0.5 size-4 shrink-0"
-            />
-            <span>I confirm I am 18 years of age or older.</span>
-          </label>
-          {state.fieldErrors?.ageConfirmed18 ? (
-            <p id="ageConfirmed18-error" className="text-xs text-danger" role="alert">
-              {state.fieldErrors.ageConfirmed18}
-            </p>
-          ) : null}
-        </div>
+        <ConsentCheckbox id="ageConfirmed18" error={state.fieldErrors?.ageConfirmed18}>
+          I confirm I am 18 years of age or older.
+        </ConsentCheckbox>
 
-        <div className="flex flex-col gap-1.5">
-          <label
-            htmlFor="tosAccepted"
-            className="flex cursor-pointer items-start gap-2.5 text-sm text-content"
-          >
-            <input
-              id="tosAccepted"
-              name="tosAccepted"
-              type="checkbox"
-              required
-              aria-describedby={
-                state.fieldErrors?.tosAccepted ? "tosAccepted-error" : undefined
-              }
-              className="mt-0.5 size-4 shrink-0"
-            />
-            <span>
-              I agree to the{" "}
-              <Link href="/privacy-terms" className="font-medium text-primary underline">
-                terms
-              </Link>{" "}
-              and{" "}
-              <Link href="/privacy-terms" className="font-medium text-primary underline">
-                privacy policy
-              </Link>
-              .
-            </span>
-          </label>
-          {state.fieldErrors?.tosAccepted ? (
-            <p id="tosAccepted-error" className="text-xs text-danger" role="alert">
-              {state.fieldErrors.tosAccepted}
-            </p>
-          ) : null}
-        </div>
+        <ConsentCheckbox id="tosAccepted" error={state.fieldErrors?.tosAccepted}>
+          I agree to the{" "}
+          <Link href="/privacy-terms" className="font-medium text-primary underline">
+            terms
+          </Link>{" "}
+          and{" "}
+          <Link href="/privacy-terms" className="font-medium text-primary underline">
+            privacy policy
+          </Link>
+          .
+        </ConsentCheckbox>
       </div>
 
-      {state.error ? (
-        <p className="text-sm text-danger" role="alert">
-          {state.error}
-        </p>
-      ) : null}
+      <FormStatus error={state.error} />
       <SubmitButton pendingText="Creating account…">Create account</SubmitButton>
     </form>
   );

@@ -1,7 +1,9 @@
 import { PageHeaderSkeleton, Skeleton } from "@/components/ui/skeleton";
 
 /** Global route-loading fallback (shown during navigation to dynamic
- *  pages without their own segment skeleton). */
+ *  pages without their own segment skeleton). Mirrors the common
+ *  content-page shell: centered header + a p-5 text card whose lines
+ *  sit on the text-sm/leading-6 rhythm those pages use. */
 export default function Loading() {
   return (
     <main
@@ -11,11 +13,11 @@ export default function Loading() {
     >
       <span className="sr-only">Loading…</span>
       <PageHeaderSkeleton />
-      <div aria-hidden="true" className="card mt-4 space-y-3 p-5">
-        <Skeleton className="h-4 w-2/5" />
-        <Skeleton className="h-3 w-4/5" />
-        <Skeleton className="h-3 w-3/5" />
-        <Skeleton className="mt-4 h-11 w-full rounded-xl" />
+      <div aria-hidden="true" className="card mt-4 space-y-4 p-5">
+        <Skeleton className="h-6 w-2/5" />
+        <Skeleton className="h-6 w-full" />
+        <Skeleton className="h-6 w-4/5" />
+        <Skeleton className="h-6 w-3/5" />
       </div>
     </main>
   );

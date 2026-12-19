@@ -9,9 +9,12 @@ import type { MapRide } from "@/lib/ride-map";
 import { CAR_GLYPH_PATH } from "@/lib/marker-art";
 import { RECENTER_EVENT } from "@/components/places/search-form";
 import { PinSheet } from "@/components/rides/pin-sheet";
-import { Skeleton } from "@/components/ui/skeleton";
+import { UsaMapSkeleton } from "@/components/ui/skeleton";
 import { applyMapTheme } from "@/lib/map-theme";
-import { useViewerLocation } from "@/components/location/location-context";
+import {
+  DOC_START_PATH,
+  useViewerLocation,
+} from "@/components/location/location-context";
 
 /**
  * Free vector style from OpenFreeMap. We recolor it in map-theme.ts so the
@@ -25,6 +28,16 @@ const STYLE_URL = "https://tiles.openfreemap.org/styles/bright";
  *  and recenter both frame the viewer at the current min zoom. */
 const MIN_ZOOM = 10;
 const MAX_ZOOM = 17;
+
+/**
+ * How many times the map has mounted in this document. The skeleton
+ * overlay shows only on a cold load that starts on `/` itself (see
+ * DOC_START_PATH in location-context, captured when the provider
+ * chunk first evaluates — before any soft navigation). Later mounts
+ * are dock hail-icon returns and swap straight in: no skeleton,
+ * no fade.
+ */
+let mapMountsSeen = 0;
 
 /**
  * Editor inline override only (no stylesheet fallback). Per-tab zoom
@@ -79,6 +92,20 @@ export function RidesMap({
   const { coords } = useViewerLocation();
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
+  // Cold load starting on `/` only (see mapMountsSeen): any later
+  // mount is a dock hail-icon return and gets no skeleton/fade.
+  // Deterministic at first render (module-captured start path), so
+  // server and client always agree — no hydration mismatch.
+  const [showLoader] = useState(
+    () => mapMountsSeen === 0 && DOC_START_PATH === "/",
+  );
+  const mountCounted = useRef(false);
+  useEffect(() => {
+    if (!mountCounted.current) {
+      mountCounted.current = true;
+      mapMountsSeen += 1;
+    }
+  }, []);
   // Tapped pin: other pins hide while its sheet is up. The id mirrors
   // into a ref so the marker rebuild (data refreshes) can re-apply the
   // isolation without re-running the camera move.
@@ -632,7 +659,7 @@ export function RidesMap({
     <div
       className={`fixed inset-y-0 inset-x-0 z-0 mx-auto w-full max-w-[480px] overflow-hidden bg-app ${
         interactive ? "" : "pointer-events-none"
-      } ${ready ? "reveal" : ""}`}
+      }`}
     >
       <div
         ref={containerRef}
@@ -640,16 +667,12 @@ export function RidesMap({
         aria-label="Map of rides near you"
         className="r4r-map absolute inset-0 z-0"
       />
-      {!ready && !failed ? (
-        <div className="reveal pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-app/90 backdrop-blur-2xl">
+      {showLoader && !ready && !failed ? (
+        <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-app/90 backdrop-blur-2xl">
           <span className="sr-only" role="status">
             Loading map…
           </span>
-          <div aria-hidden="true" className="flex flex-col items-center gap-3">
-            <Skeleton className="h-3 w-40" />
-            <Skeleton className="h-3 w-28" />
-            <Skeleton className="h-3 w-32" />
-          </div>
+          <UsaMapSkeleton className="w-[min(84vw,400px)]" />
         </div>
       ) : null}
       {failed ? (

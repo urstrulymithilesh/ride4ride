@@ -12,7 +12,7 @@ export function ProfileLink({ active = false }: { active?: boolean }) {
       href="/account"
       aria-label="profile"
       aria-current={active ? "page" : undefined}
-      className={`flex min-h-10 min-w-0 flex-1 items-center justify-center rounded-full ${
+      className={`flex min-h-12 min-w-0 flex-1 items-center justify-center rounded-full ${
         active ? "text-white" : "text-white/40 hover:text-content"
       }`}
     >

@@ -121,7 +121,13 @@ const wantedRow = (over = {}) => ({
 
 console.log(`Integration tests against ${URL_BASE}\n`);
 
-// ── the regression that motivated this file ──────────────────────────
+// ── wanted_routes writes are closed (0037) ─────────────────────────────
+// History: this block used to assert anon COULD insert with
+// return=minimal, and that return=representation was refused by the
+// SELECT policy (the T26 RETURNING bug above). The feature was then
+// removed from the app and 0037 revoked insert/update/delete from
+// anon + authenticated, so BOTH shapes must now be refused outright
+// (403 permission denied). A 201 here means writes silently reopened.
 {
   const minimal = await rest("wanted_routes", {
     method: "POST",
@@ -129,24 +135,20 @@ console.log(`Integration tests against ${URL_BASE}\n`);
     body: wantedRow(),
   });
   check(
-    "anon can insert a wanted_route with return=minimal (the app's path)",
-    minimal.status === 201,
-    `got ${minimal.status} ${minimal.text.slice(0, 160)}`,
+    "anon CANNOT insert a wanted_route with return=minimal (writes closed in 0037)",
+    minimal.status >= 400,
+    `got ${minimal.status} ${minimal.text.slice(0, 160)} — if this is 201, writes reopened`,
   );
 
-  // Locks in the constraint that forced the generate-id-first design. If
-  // this ever starts succeeding, the SELECT policy was loosened and
-  // anonymous rows became readable — which would be a privacy change, not
-  // a convenience win.
   const representation = await rest("wanted_routes", {
     method: "POST",
     headers: anonH({ Prefer: "return=representation" }),
     body: wantedRow(),
   });
   check(
-    "anon insert with return=representation is REFUSED (RETURNING hits the SELECT policy)",
+    "anon insert with return=representation is REFUSED (writes closed in 0037)",
     representation.status >= 400,
-    `got ${representation.status} — if this is now 201, anonymous rows became readable`,
+    `got ${representation.status} — if this is 201, writes reopened`,
   );
 }
 

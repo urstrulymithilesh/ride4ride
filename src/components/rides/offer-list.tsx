@@ -8,7 +8,7 @@ import type { RideCardData } from "@/components/rides/ride-card";
  */
 export function OfferList({ rides }: { rides: RideCardData[] }) {
   return (
-    <ul data-offer-feed className="reveal-list flex flex-col gap-3">
+    <ul data-offer-feed className="reveal-list flex flex-col gap-3 pt-3">
       {rides.map((r) => (
         <li key={r.id}>
           <RideListCard ride={r} />

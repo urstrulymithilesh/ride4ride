@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { fetchRideTypes } from "@/lib/ride-types";
 import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState, EmptyStateLink } from "@/components/ui/empty-state";
 import { ChatList, type ChatListItem } from "@/components/chat/chat-list";
@@ -137,7 +138,17 @@ export default async function MessagesPage() {
 
   const nameById = new Map((profiles ?? []).map((p) => [p.id, p.display_name]));
   const genderById = new Map((profiles ?? []).map((p) => [p.id, p.gender ?? null]));
-  const rideById = new Map((rides ?? []).map((r) => [r.id, r]));
+  // Ride *type* decides the hail/car inbox split. Rides RLS hides
+  // non-active rides from non-owners, so an expired ride would come
+  // back typeless and (previously) show under both tabs. Fill those
+  // gaps with a coarse id+type-only lookup via the service role —
+  // `type` is a public coarse field, never an address column.
+  const typeById = new Map((rides ?? []).map((r) => [r.id, r.type]));
+  const missingTypeIds = rideIds.filter((id) => !typeById.has(id));
+  if (missingTypeIds.length > 0) {
+    const extra = await fetchRideTypes(missingTypeIds);
+    for (const [id, type] of extra) typeById.set(id, type);
+  }
   const readByConvo = new Map((reads ?? []).map((r) => [r.conversation_id, r.last_read_at]));
   const nicknameByConvo = new Map(
     (nicknames ?? []).map((n) => [n.conversation_id, n.nickname]),
@@ -164,7 +175,6 @@ export default async function MessagesPage() {
 
   const items: ChatListItem[] = convos.map((c) => {
     const otherId = c.participant_one === user.id ? c.participant_two : c.participant_one;
-    const ride = c.ride_id ? rideById.get(c.ride_id) : undefined;
     const last = lastByConvo.get(c.id);
     return {
       id: c.id,
@@ -175,7 +185,7 @@ export default async function MessagesPage() {
       otherId,
       otherName: nicknameByConvo.get(c.id) ?? nameById.get(otherId) ?? "A member",
       otherGender: genderById.get(otherId) ?? null,
-      rideType: ride?.type ?? null,
+      rideType: (c.ride_id ? typeById.get(c.ride_id) : undefined) ?? null,
       lastBody: last?.body ?? null,
       lastHasImage: Boolean(last?.image_url),
       lastAt: last?.created_at ?? null,

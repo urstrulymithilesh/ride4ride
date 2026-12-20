@@ -21,7 +21,7 @@ export default function PrivacyTermsPage() {
 
       <p className="mt-2 text-sm text-muted">Last updated: (date).</p>
 
-      <h2 className="mt-8 text-[15px] font-semibold text-content">Privacy</h2>
+      <h2 className="mt-8 text-base font-semibold text-content">Privacy</h2>
       <div className="mt-4 space-y-5 text-sm leading-6 text-muted">
         <section>
           <h3 className="font-semibold text-content">What we collect</h3>
@@ -58,7 +58,7 @@ export default function PrivacyTermsPage() {
         </section>
       </div>
 
-      <h2 className="mt-10 text-[15px] font-semibold text-content">Terms</h2>
+      <h2 className="mt-10 text-base font-semibold text-content">Terms</h2>
       <p className="mt-2 text-sm text-muted">
         By using ride4ride you agree to these terms.
       </p>

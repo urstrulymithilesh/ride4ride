@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
-import { FieldError } from "@/components/ui/text-field";
+import { FieldError, FieldHint, fieldLabelClass } from "@/components/ui/text-field";
 
 /** Display label for a stored gender value — one wording site-wide. */
 export function genderLabel(value: string): string {
@@ -34,7 +34,7 @@ export function GenderSelect({
     <div className="flex flex-col gap-1.5">
       <span
         id={labelId}
-        className={`text-sm font-medium text-content ${hideLabel ? "sr-only" : ""}`}
+        className={`${fieldLabelClass} ${hideLabel ? "sr-only" : ""}`}
       >
         Gender
       </span>
@@ -59,7 +59,7 @@ export function GenderSelect({
       {error ? (
         <FieldError>{error}</FieldError>
       ) : hideLabel ? null : (
-        <p className="text-xs text-muted">Picks your default avatar.</p>
+        <FieldHint>Picks your default avatar.</FieldHint>
       )}
     </div>
   );

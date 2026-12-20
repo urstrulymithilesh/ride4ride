@@ -1,7 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { FieldError } from "@/components/ui/text-field";
+import { FieldError, fieldLabelClass } from "@/components/ui/text-field";
+import { formatDob } from "@/lib/utils/format";
 
 const MONTHS = [
   "January",
@@ -60,15 +61,9 @@ export function DobPicker({
     iso ? Number(iso.slice(5, 7)) - 1 : max.getMonth(),
   );
 
-  const label = useMemo(() => {
-    if (!iso) return "";
-    const [y, m, d] = iso.split("-").map(Number);
-    return new Date(y, m - 1, d).toLocaleDateString("en-GB", {
-      day: "numeric",
-      month: "short",
-      year: "numeric",
-    });
-  }, [iso]);
+  // Same rendering as settings view mode (formatDob) so the value reads
+  // identically in the picker button and on the profile.
+  const label = iso ? formatDob(iso) : "";
 
   function toggle() {
     // Reopening jumps back to the picked month so the selection is visible.
@@ -112,8 +107,8 @@ export function DobPicker({
         htmlFor="field-dob-button"
         className={
           hideLabel
-            ? "sr-only text-sm font-medium text-content"
-            : "mb-1.5 block text-sm font-medium text-content"
+            ? `sr-only ${fieldLabelClass}`
+            : `mb-1.5 block ${fieldLabelClass}`
         }
       >
         Date of birth

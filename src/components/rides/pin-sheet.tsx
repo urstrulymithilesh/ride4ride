@@ -5,8 +5,10 @@ import { useFormStatus } from "react-dom";
 import { startConversation } from "@/app/chat/actions";
 import { ChatIcon } from "@/components/places/search-icons";
 import { RouteTimeline } from "@/components/rides/route-timeline";
+import { PinSheetBodySkeleton } from "@/components/ui/skeleton";
 import { abbreviateStreet } from "@/lib/utils/format";
 import { whenLine } from "@/lib/when-line";
+import { parseRouteLabelPrefix } from "@/lib/route-label";
 
 interface PinRide {
   id: string;
@@ -99,17 +101,7 @@ export function PinSheet({
     };
   }, [id]);
 
-  // Nothing visible while the fetch is in flight: rendering the
-  // empty glass shell first showed a skinny black bar in the card's
-  // place, then the card expanded into it. The sheet mounts once,
-  // complete, when the ride (or the failure) is known.
-  if (!ride && !failed) {
-    return (
-      <span className="sr-only" role="status">
-        Loading…
-      </span>
-    );
-  }
+  const parsedLabel = ride ? parseRouteLabelPrefix(ride.description) : null;
 
   return (
     <div
@@ -127,10 +119,23 @@ export function PinSheet({
         data-sheet-card
         className="glass-dark pointer-events-auto max-h-[240px] w-full overflow-y-auto rounded-[10px] px-3 pt-3 pb-[12px] opacity-90"
       >
-        <div className="flex items-center gap-2">
-          <p className="min-w-0 flex-1 text-[15px] font-semibold text-content">
-            {ride ? (
-              <>
+        {!ride && !failed ? (
+          <>
+            <span className="sr-only" role="status">
+              Loading…
+            </span>
+            <PinSheetBodySkeleton />
+          </>
+        ) : null}
+        {failed ? (
+          <p className="mt-8 text-center text-xs text-muted">
+            Couldn&apos;t load this ride.
+          </p>
+        ) : null}
+        {ride ? (
+          <div key={ride.id} className="reveal">
+            <div className="flex items-center gap-2">
+              <p className="min-w-0 flex-1 text-[15px] font-semibold text-content">
                 <span
                   className={
                     ride.type === "get" ? "text-[#34c759]" : "text-content"
@@ -139,40 +144,27 @@ export function PinSheet({
                   {ride.type === "get" ? "Need Ride" : "Ride Available"}
                 </span>{" "}
                 · {whenLine(ride)}
-              </>
-            ) : null}
-          </p>
-        </div>
-        {failed ? (
-          <p className="mt-8 text-center text-xs text-muted">
-            Couldn&apos;t load this ride.
-          </p>
-        ) : null}
-        {ride ? (
-          <>
+              </p>
+            </div>
             <RouteTimeline
-              from={endLabel(ride.from_street, ride.from_city, ride.from_state)}
-              to={endLabel(ride.to_street, ride.to_city, ride.to_state)}
-              title={`${endLabel(ride.from_street, ride.from_city, ride.from_state)} → ${endLabel(ride.to_street, ride.to_city, ride.to_state)}`}
+              from={
+                parsedLabel?.from ??
+                endLabel(ride.from_street, ride.from_city, ride.from_state)
+              }
+              to={
+                parsedLabel?.to ??
+                endLabel(ride.to_street, ride.to_city, ride.to_state)
+              }
+              title={`${parsedLabel?.from ?? endLabel(ride.from_street, ride.from_city, ride.from_state)} → ${parsedLabel?.to ?? endLabel(ride.to_street, ride.to_city, ride.to_state)}`}
               className="text-[12px] text-muted"
             />
-          </>
+          </div>
         ) : null}
       </div>
-      {ride ? (
-        ride.is_mine ? (
-          <div
-            role="status"
-            className="glass-dark pointer-events-auto flex min-h-6 items-center justify-center rounded-[10px] p-2 opacity-90"
-          >
-            <p className="text-[12px] text-white">
-              This is your post — share its link so others can message you.
-            </p>
-          </div>
-        ) : (
+      {ride && !ride.is_mine ? (
         <form
           action={startConversation}
-          className="glass-dark pointer-events-auto flex items-center gap-2 rounded-[10px] p-2 opacity-90"
+          className="reveal glass-dark pointer-events-auto flex items-center gap-2 rounded-[10px] p-2 opacity-90"
         >
           <input type="hidden" name="rideId" value={ride.id} />
           <input type="hidden" name="body" value={openerFor(ride.type)} />
@@ -188,7 +180,6 @@ export function PinSheet({
           </p>
           <SendButton />
         </form>
-        )
       ) : null}
       </div>
     </div>

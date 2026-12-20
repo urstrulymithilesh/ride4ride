@@ -1,6 +1,10 @@
 import Link from "next/link";
 import type { Metadata } from "next";
-import { searchPlaces } from "@/lib/places";
+import {
+  canonicalUniversityName,
+  searchPlaces,
+  universityAbbreviation,
+} from "@/lib/places";
 import { createClient } from "@/lib/supabase/server";
 import type { RideCardData } from "@/components/rides/ride-card";
 import { SearchForm } from "@/components/places/search-form";
@@ -75,11 +79,15 @@ async function FeedInner({
   const resolvePlace = (raw: string): { text: string; university: boolean } => {
     const text = raw.trim();
     if (!text) return { text, university: false };
-    // Airport title or bare code ("Chicago O'Hare (ORD)" or "ORD").
-    // Matched structurally — a full-title round-trip through searchPlaces
+    // Airport fill ("ORD Airport, Chicago, IL"), legacy title
+    // ("Chicago O'Hare (ORD)"), or bare code ("ORD"). Matched
+    // structurally — a full-title round-trip through searchPlaces
     // need not return the title itself for this to scope correctly.
+    const airportFill =
+      text.match(/^([A-Za-z]{3})\s+Airport(?:,|\s|$)/)?.[1]?.toUpperCase();
     const code =
       text.match(/\(([A-Z]{3})\)\s*$/)?.[1] ??
+      airportFill ??
       (/^[A-Z]{3}$/.test(text) ? text : null);
     if (code) {
       const known = searchPlaces(code, "airport", 5).some((r) =>
@@ -87,9 +95,12 @@ async function FeedInner({
       );
       if (known) return { text: code, university: false };
     }
-    // University title or bare name ("Lewis University · Romeoville, IL"
-    // or "Lewis University").
+    // University fill ("UNT · Denton, TX"), title ("Lewis University ·
+    // Romeoville, IL"), or bare name. Abbreviations resolve to the
+    // canonical dataset name first.
     const name = text.split("·")[0]?.trim() || text;
+    const canonicalUni = canonicalUniversityName(name);
+    if (canonicalUni) return { text: canonicalUni, university: true };
     if (
       searchPlaces(name, "university", 5).some(
         (r) =>
@@ -189,6 +200,17 @@ async function FeedInner({
   // plain from→to query; multiple scopes run in parallel and union by id,
   // which is how pick up AND drop off narrow to the route while airport
   // and university broaden to either end of the trip.
+  // University searches match post descriptions. A canonical name
+  // also matches its abbreviation ("University of North Texas" posts
+  // that say "UNT"), so build the OR of both spellings — quoted
+  // patterns, since canonical names can contain commas.
+  const universityDescriptionOr = (name: string): string | null => {
+    const abbr = universityAbbreviation(name);
+    if (!abbr || abbr === name) return null;
+    const esc = (s: string) => s.replace(/"/g, "");
+    return `description.ilike."%${esc(name)}%",description.ilike."%${esc(abbr)}%"`;
+  };
+
   const buildQuery = (
     columns: string,
     scope: "route" | "airport" | "uni",
@@ -207,7 +229,10 @@ async function FeedInner({
       // University scope/search matches post text: with no university
       // column, the description is the only literal signal. Everything
       // else keeps the city/state/zip/airport token logic.
-      if (fromPlace.university) q = q.ilike("description", `%${from}%`);
+      if (fromPlace.university) {
+        const o = universityDescriptionOr(from);
+        q = o ? q.or(o) : q.ilike("description", `%${from}%`);
+      }
       else
         for (const t of fromTokens) {
           if (/^\d+$/.test(t)) q = q.eq("from_zip", t);
@@ -218,13 +243,34 @@ async function FeedInner({
           } else if (/^[a-zA-Z]{2}$/.test(t)) q = q.ilike("from_state", t);
           else q = q.ilike("from_city", `%${t}%`);
         }
-      if (toPlace.university) q = q.ilike("description", `%${to}%`);
-      else
-        for (const t of toTokens) {
-          if (/^\d+$/.test(t)) q = q.eq("to_zip", t);
-          else if (/^[a-zA-Z]{2}$/.test(t)) q = q.ilike("to_state", t);
-          else q = q.ilike("to_city", `%${t}%`);
+      if (toPlace.university) {
+        const o = universityDescriptionOr(to);
+        q = o ? q.or(o) : q.ilike("description", `%${to}%`);
+      }
+      else {
+        // Destination airport (resolved to its IATA code above): there
+        // is no to_airport column, so match the airport's own city in
+        // the drop-off columns — the same rule the ?airport= scope uses.
+        const toAirport = /^[A-Z]{3}$/.test(to)
+          ? searchPlaces(to, "airport", 5).find((r) =>
+              r.title.includes(`(${to})`),
+            )
+          : undefined;
+        if (toAirport) {
+          const [city, state] = toAirport.value
+            .split(",")
+            .map((t) => t.trim())
+            .filter(Boolean);
+          if (city) q = q.ilike("to_city", `%${city}%`);
+          if (state) q = q.eq("to_state", state);
+        } else {
+          for (const t of toTokens) {
+            if (/^\d+$/.test(t)) q = q.eq("to_zip", t);
+            else if (/^[a-zA-Z]{2}$/.test(t)) q = q.ilike("to_state", t);
+            else q = q.ilike("to_city", `%${t}%`);
+          }
         }
+      }
     }
 
     if (scope === "airport" && airportValid && !opts?.noAirport) {
@@ -240,8 +286,10 @@ async function FeedInner({
           : q.eq("from_airport", airportCode);
     }
 
-    if (scope === "uni" && university)
-      q = q.ilike("description", `%${university}%`);
+    if (scope === "uni" && university) {
+      const o = universityDescriptionOr(university);
+      q = o ? q.or(o) : q.ilike("description", `%${university}%`);
+    }
 
     return q
       .order("created_at", { ascending: false })
@@ -334,11 +382,11 @@ async function FeedInner({
     // top, posts scroll in the middle region, bottom edge flush
     // with the fixed dock's top edge.
     return (
-      <main className="rides-board inset-x-0 z-10 mx-auto flex w-full max-w-[480px] flex-col bg-black px-3">
+      <main className="rides-board inset-x-0 z-10 mx-auto flex w-full max-w-[480px] flex-col bg-black">
         <div
           data-feed-search
           data-rides-header-divider
-          className="z-30 -mx-3 flex-none border-b border-hairline bg-black px-3 pb-2 pt-[calc(0.75rem+env(safe-area-inset-top))]"
+          className="z-30 flex-none border-b border-hairline bg-black px-3 pb-2 pt-[calc(0.75rem+env(safe-area-inset-top))]"
         >
           <SearchForm
             key={`${sp.from?.trim() ?? ""}|${to}|${airportCode}|${sp.university?.trim() ?? ""}`}
@@ -349,16 +397,21 @@ async function FeedInner({
           />
         </div>
 
-        <div className="scroll-region min-h-0 flex-1 pt-3">
+        <div className="scroll-region min-h-0 flex-1">
           {ridesError ? (
-            <EmptyState
-              tone="danger"
-              title="Couldn't load rides."
-              body="Something went wrong on our side, so we can't show the board right now. This is not the same as there being no rides."
-              action={<EmptyStateLink href={hrefWith({})}>Try again</EmptyStateLink>}
-            />
+            <div className="flex h-full flex-col justify-center">
+              <EmptyState
+                tone="danger"
+                className="mt-0"
+                title="Couldn't load rides."
+                body="Something went wrong on our side, so we can't show the board right now. This is not the same as there being no rides."
+                action={<EmptyStateLink href={hrefWith({})}>Try again</EmptyStateLink>}
+              />
+            </div>
           ) : list.length === 0 ? (
-            <EmptyState title="No rides available right now." />
+            <div className="flex h-full flex-col justify-center">
+              <EmptyState className="mt-0" title="No rides available right now." />
+            </div>
           ) : (
             <OfferList rides={list} />
           )}

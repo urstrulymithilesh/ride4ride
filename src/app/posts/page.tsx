@@ -24,7 +24,7 @@ export default async function MyPostsPage() {
   const { data: rides } = await supabase
     .from("rides")
     .select(
-      "id, type, owner_id, created_at, from_city, from_state, to_city, to_state, ride_date, time_mode, ride_time, distance_meters, from_street, to_street, description",
+      "id, type, owner_id, created_at, from_city, from_state, to_city, to_state, ride_date, time_mode, ride_time, distance_meters, from_street, to_street, from_airport, description",
     )
     .eq("owner_id", user.id)
     .eq("status", "active")

@@ -23,6 +23,7 @@ export function PlaceAutocomplete({
   value,
   onValueChange,
   onPick,
+  onOpenChange,
   placeholder,
   ariaLabel,
   kind = "city",
@@ -50,6 +51,9 @@ export function PlaceAutocomplete({
   value: string;
   onValueChange: (next: string) => void;
   onPick?: (place: PlaceOption) => void;
+  /** Notified when the suggestion dropdown opens/closes (e.g. so a
+   *  host can hide chrome behind the list). */
+  onOpenChange?: (open: boolean) => void;
   placeholder?: string;
   ariaLabel?: string;
   kind?: string;
@@ -205,6 +209,12 @@ export function PlaceAutocomplete({
     document.addEventListener("pointerdown", onDown);
     return () => document.removeEventListener("pointerdown", onDown);
   }, [open]);
+
+  // Notify hosts (e.g. so the post form can hide its close button
+  // while a suggestion list is popped up).
+  useEffect(() => {
+    onOpenChange?.(open);
+  }, [open, onOpenChange]);
 
   // Dropdown position and width. In the portaled glass case the dropdown
   // is a sibling of the search field, so we position it absolutely within

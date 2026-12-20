@@ -11,6 +11,13 @@ export interface PlaceResult {
   sub: string;
   /** Machine-usable pick value, e.g. "Naperville, IL" or "Chicago, IL". */
   value: string;
+  /**
+   * Text put in the field when picked. Airports set this to
+   * "ORD Airport, Chicago, IL" — the dropdown keeps the long name
+   * ("Chicago O'Hare International Airport (ORD)"), the field shows
+   * the compact code-first form. Absent = title, as before.
+   */
+  fill?: string;
   lat: number;
   lon: number;
 }
@@ -92,6 +99,164 @@ function nearestCity(lat: number, lon: number): CityRow | null {
   return best;
 }
 
+/**
+ * Short forms for well-known universities whose full names are long
+ * ("University of North Texas" -> "UNT"). Keyed by exact dataset name.
+ * The dropdown keeps the full title; only the picked fill text uses
+ * the abbreviation ("UNT · Denton, TX"), the same way airports fill
+ * as "ORD Airport, Chicago, IL". Names not listed keep their full
+ * form ("Lewis University · Romeoville, IL").
+ */
+export const UNIVERSITY_ABBREVIATIONS: Record<string, string> = {
+  "University of North Texas": "UNT",
+  "Arizona State University": "ASU",
+  "Northern Illinois University": "NIU",
+  "Massachusetts Institute of Technology": "MIT",
+  "University of California, Los Angeles": "UCLA",
+  "University of California, Berkeley": "UC Berkeley",
+  "University of California, San Diego": "UCSD",
+  "University of California, Davis": "UC Davis",
+  "University of California, Irvine": "UCI",
+  "University of California, Santa Barbara": "UCSB",
+  "University of California, Riverside": "UCR",
+  "University of California, Santa Cruz": "UCSC",
+  "University of California, Merced": "UC Merced",
+  "University of Texas at Austin": "UT Austin",
+  "University of Texas at Dallas": "UT Dallas",
+  "Pennsylvania State University": "Penn State",
+  "University of Pennsylvania": "UPenn",
+  "University of Massachusetts Amherst": "UMass Amherst",
+  "Florida International University": "FIU",
+  "Florida Atlantic University": "FAU",
+  "University of Florida": "UF",
+  "Florida State University": "FSU",
+  "University of Georgia": "UGA",
+  "North Carolina State University": "NC State",
+  "University of North Carolina at Chapel Hill": "UNC-Chapel Hill",
+  "University of South Florida": "USF",
+  "University of Central Florida": "UCF",
+  "Louisiana State University": "LSU",
+  "University of Illinois Chicago": "UIC",
+  "University of Southern California": "USC",
+  "New York University": "NYU",
+  "University of Houston": "UH",
+  "Grand Valley State University": "GVSU",
+  "University of Colorado Boulder": "CU Boulder",
+  "Colorado State University": "Colorado State",
+  "Washington State University": "WSU",
+  "California Polytechnic State University": "Cal Poly",
+  "University of Kansas": "KU",
+  "University of Kentucky": "UK",
+  "West Virginia University": "WVU",
+  "University of Connecticut": "UConn",
+  "University of Virginia": "UVA",
+  "Virginia Commonwealth University": "VCU",
+  "James Madison University": "JMU",
+  "George Mason University": "GMU",
+  "California State University, Northridge": "CSUN",
+  "California State University, Long Beach": "CSULB",
+  "San Diego State University": "SDSU",
+  "San Jose State University": "SJSU",
+  "University of West Florida": "UWF",
+  "California Institute of Technology": "Caltech",
+  "University of Michigan": "UMich",
+  "University of Minnesota": "UMN",
+  "University of Maryland": "UMD",
+  "University of Tennessee": "UTK",
+  "University of Missouri": "Mizzou",
+  "University of Illinois Urbana-Champaign": "UIUC",
+  "University of Vermont": "UVM",
+  "University of New Hampshire": "UNH",
+  "University of Maine": "UMaine",
+  "University of Massachusetts Lowell": "UMass Lowell",
+  "University of Massachusetts Dartmouth": "UMass Dartmouth",
+  "University of Massachusetts Boston": "UMass Boston",
+};
+
+/**
+ * Initials abbreviations for the remaining long university names
+ * ("University of West Florida" -> "UWF", "University of Alabama at
+ * Birmingham" -> "UAB"). Built once from the dataset for names that
+ * are long-form university/institute names with 3+ significant words,
+ * skipping curated entries, mojibake rows, and any abbreviation that
+ * collides (two names, or a curated value) — collided names keep
+ * their full form rather than resolving to the wrong school.
+ */
+let generatedAbbreviationsCache: {
+  byName: Map<string, { name: string; abbr: string }>;
+  byAbbr: Map<string, string>;
+} | null = null;
+
+function generatedUniversityAbbreviations() {
+  if (generatedAbbreviationsCache) return generatedAbbreviationsCache;
+  const curatedValues = new Set(
+    Object.values(UNIVERSITY_ABBREVIATIONS).map((v) => v.toLowerCase()),
+  );
+  const candidates = new Map<string, string>(); // name -> abbr
+  const namesByAbbr = new Map<string, string[]>();
+  const seen = new Set<string>();
+  for (const r of load<UniversityRow>("universities.json")) {
+    const name = r.name;
+    if (seen.has(name)) continue;
+    seen.add(name);
+    if (UNIVERSITY_ABBREVIATIONS[name] || name.includes("�")) continue;
+    const longForm =
+      /^University of\b/i.test(name) ||
+      /\bUniversity$/.test(name) ||
+      /\bInstitute of Technology$/.test(name);
+    if (!longForm) continue;
+    const words = name
+      .replace(/[^A-Za-z0-9 ]/g, " ")
+      .split(/\s+/)
+      .filter(Boolean)
+      .filter((w) => !/^(of|the|at|in|and|by|for|a|an)$/i.test(w));
+    if (words.length < 3) continue;
+    const abbr = words.map((w) => w[0].toUpperCase()).join("");
+    if (abbr.length < 3 || abbr.length > 6) continue;
+    if (curatedValues.has(abbr.toLowerCase())) continue;
+    candidates.set(name, abbr);
+    const list = namesByAbbr.get(abbr) ?? [];
+    list.push(name);
+    namesByAbbr.set(abbr, list);
+  }
+  const byName = new Map<string, { name: string; abbr: string }>();
+  const byAbbr = new Map<string, string>();
+  for (const [name, abbr] of candidates) {
+    if ((namesByAbbr.get(abbr)?.length ?? 0) !== 1) continue;
+    byName.set(name.toLowerCase(), { name, abbr });
+    byAbbr.set(abbr.toLowerCase(), name);
+  }
+  generatedAbbreviationsCache = { byName, byAbbr };
+  return generatedAbbreviationsCache;
+}
+
+/** Abbreviation for a dataset university name (curated, else generated). */
+export function universityAbbreviation(name: string): string | undefined {
+  const direct = UNIVERSITY_ABBREVIATIONS[name];
+  if (direct) return direct;
+  const lower = name.toLowerCase();
+  for (const [n, abbr] of Object.entries(UNIVERSITY_ABBREVIATIONS)) {
+    if (n.toLowerCase() === lower) return abbr;
+  }
+  return generatedUniversityAbbreviations().byName.get(lower)?.abbr;
+}
+
+/**
+ * Canonical dataset name for a university reference — full name or
+ * abbreviation (curated or generated), case-insensitive
+ * ("UNT" -> "University of North Texas", "UWF" -> "University of
+ * West Florida"). Null when nothing matches.
+ */
+export function canonicalUniversityName(input: string): string | null {
+  const t = input.trim().toLowerCase();
+  if (!t) return null;
+  for (const [name, abbr] of Object.entries(UNIVERSITY_ABBREVIATIONS)) {
+    if (name.toLowerCase() === t || abbr.toLowerCase() === t) return name;
+  }
+  const generated = generatedUniversityAbbreviations();
+  return generated.byName.get(t)?.name ?? generated.byAbbr.get(t) ?? null;
+}
+
 /** University picks resolve to their nearest city so the value stays
  *  feed-searchable ("University of North Texas" -> "Denton, TX"). A
  *  curated row city wins over coordinate derivation (see
@@ -146,6 +311,7 @@ export function searchPlaces(
           title: `${r.name} (${r.iata})`,
           sub: `${r.city}${r.region ? `, ${r.region}` : ""}`,
           value: r.region ? `${r.city}, ${r.region}` : r.city,
+          fill: `${r.iata} Airport, ${r.city}${r.region ? `, ${r.region}` : ""}`,
           lat: r.lat,
           lon: r.lon,
         });
@@ -158,6 +324,7 @@ export function searchPlaces(
           title: `${r.name} (${r.iata})`,
           sub: `${r.city}${r.region ? `, ${r.region}` : ""}`,
           value: r.region ? `${r.city}, ${r.region}` : r.city,
+          fill: `${r.iata} Airport, ${r.city}${r.region ? `, ${r.region}` : ""}`,
           lat: r.lat,
           lon: r.lon,
         });
@@ -167,6 +334,7 @@ export function searchPlaces(
           title: `${r.name} (${r.iata})`,
           sub: `${r.city}${r.region ? `, ${r.region}` : ""}`,
           value: r.region ? `${r.city}, ${r.region}` : r.city,
+          fill: `${r.iata} Airport, ${r.city}${r.region ? `, ${r.region}` : ""}`,
           lat: r.lat,
           lon: r.lon,
         });
@@ -220,6 +388,7 @@ export function searchPlaces(
         title: `${r.name} · ${universityValue(r)}`,
         sub: r.country,
         value: universityValue(r),
+        fill: `${universityAbbreviation(r.name) ?? r.name} · ${universityValue(r)}`,
         lat: r.lat,
         lon: r.lon,
       });

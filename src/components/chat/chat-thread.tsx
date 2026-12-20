@@ -875,6 +875,16 @@ export function ChatThread({
                     }}
                   >
                   <div
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      // Keyboard parity for long-press: Enter on the
+                      // focused bubble opens its options menu.
+                      if (e.target !== e.currentTarget) return;
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        setMenuForId(m.id);
+                      }
+                    }}
                     onPointerDown={(e) => {
                       if ((e.target as HTMLElement).closest("button, a, textarea, input")) return;
                       if (editingId === m.id) return;
@@ -975,7 +985,7 @@ export function ChatThread({
                     style={{
                       touchAction: "pan-y",
                     }}
-                    className={`relative w-full select-none rounded-2xl px-3 py-2 text-sm ${
+                    className={`relative w-full select-none rounded-2xl px-3 py-2 text-sm focus-visible:ring-2 focus-visible:ring-primary ${
                       mine
                         ? "bg-primary text-black"
                         : "border border-hairline bg-app text-content"

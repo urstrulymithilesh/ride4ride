@@ -18,10 +18,11 @@ export const RECENTER_EVENT = "r4r:recenter";
 /**
  * Feed from→to search bar: two fields with a swap button between them.
  * Each field takes a city, university, or airport — picks commit the
- * full title ("Aurora, IL", "Chicago O'Hare (ORD)", "Lewis University")
- * as plain from/to text, and the page's resolvePlace routes airport
- * titles to the tagged-post match and university names to the
- * description match. No separate airport/university params are written:
+ * option's fill text ("Aurora, IL", "ORD Airport, Chicago, IL",
+ * "UNT · Denton, TX") as plain from/to text, and the page's
+ * resolvePlace routes airport fills to the tagged-post match and
+ * university names to the description match. No separate
+ * airport/university params are written:
  * interacting with the bar replaces any ?airport= / ?university= from
  * an old link instead of stacking an invisible filter under new text.
  */
@@ -72,9 +73,15 @@ export function SearchForm({
     runSearch(side === "from" ? value : from, side === "to" ? value : to);
   };
 
-  // Dropdown picks commit immediately, either field on its own.
-  const pick = (side: "from" | "to", opt: { title: string }) => {
-    commit(side, opt.title);
+  // Dropdown picks commit immediately, either field on its own. The
+  // committed text is the option's fill when present (airports:
+  // "ORD Airport, Chicago, IL"), else its title — matching what the
+  // autocomplete itself put in the field.
+  const pick = (
+    side: "from" | "to",
+    opt: { title: string; fill?: string },
+  ) => {
+    commit(side, opt.fill ?? opt.title);
   };
 
   const change = (side: "from" | "to", v: string) => {

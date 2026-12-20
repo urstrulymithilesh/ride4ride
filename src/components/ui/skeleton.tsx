@@ -129,6 +129,32 @@ export function RideListCardSkeleton() {
 }
 
 /**
+ * Pin-sheet body while the ride fetch is in flight, rendered inside
+ * the real glass card shell: 15px semibold header line (≈20px box)
+ * over the route timeline at 12px (rail padding centers each dot on
+ * its ~17px leading-snug address line). No composer skeleton — the
+ * viewer's own posts have none, so showing one would invent chrome.
+ */
+export function PinSheetBodySkeleton() {
+  return (
+    <div aria-hidden="true">
+      <Skeleton className="h-[20px] w-28" />
+      <div className="flex gap-2.5 text-[12px]">
+        <div className="flex shrink-0 flex-col items-center pb-[6px] pt-[6px]">
+          <span className="size-1.5 rounded-full border border-white/50" />
+          <span className="w-px flex-1 bg-white/25" />
+          <span className="size-1.5 rounded-full border border-white/50" />
+        </div>
+        <div className="flex min-w-0 flex-1 flex-col justify-between gap-2 py-px">
+          <Skeleton className="h-[17px] w-2/3" />
+          <Skeleton className="h-[17px] w-1/2" />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
  * Mirrors a chat inbox row (chat-list.tsx): 44px avatar, name row
  * (14px/20px name, 11px time), one 13px preview line. No unread
  * badge — that only exists when unread > 0, so showing one would

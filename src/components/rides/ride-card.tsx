@@ -1,4 +1,5 @@
 import { FitHeadline } from "@/components/rides/fit-headline";
+import { parseRouteLabelPrefix } from "@/lib/route-label";
 import { RouteTimeline } from "@/components/rides/route-timeline";
 import { abbreviateStreet, formatClockDots, formatMiles, formatPlace, formatPostedAt } from "@/lib/utils/format";
 
@@ -34,24 +35,40 @@ export interface RideCardData {
 }
 
 /**
- * Public endpoint labels for a ride card: masked street tier for
- * rider posts ("Main St • Riverside, CA"), city/state otherwise.
- * Shared by RideCard and the /rides list card so both read identically.
+ * Public endpoint labels for a ride card, in priority order:
+ * the route-label prefix stored on quick-posts (the exact place the
+ * poster picked — "UNT · Denton, TX", "ORD Airport, Chicago, IL"),
+ * then an airport tag ("ORD Airport, Chicago, IL"), then the masked
+ * street tier for rider posts ("Main St • Riverside, CA"), then
+ * city/state. Shared by card surfaces so every post reads the same.
  */
 export function rideEndpointLabels(
   ride: Pick<
     RideCardData,
-    "type" | "from_city" | "from_state" | "from_street" | "to_city" | "to_state" | "to_street"
+    | "type"
+    | "from_city"
+    | "from_state"
+    | "from_street"
+    | "from_airport"
+    | "to_city"
+    | "to_state"
+    | "to_street"
+    | "description"
   >,
 ) {
+  const parsed = parseRouteLabelPrefix(ride.description);
   const fromLabel =
-    ride.type === "get" && ride.from_street
-      ? `${abbreviateStreet(ride.from_street)} • ${formatPlace(ride.from_city, ride.from_state)}`
-      : formatPlace(ride.from_city, ride.from_state);
+    parsed?.from ??
+    (ride.from_airport
+      ? `${ride.from_airport} Airport, ${formatPlace(ride.from_city, ride.from_state)}`
+      : ride.type === "get" && ride.from_street
+        ? `${abbreviateStreet(ride.from_street)} • ${formatPlace(ride.from_city, ride.from_state)}`
+        : formatPlace(ride.from_city, ride.from_state));
   const toLabel =
-    ride.type === "get" && ride.to_street
+    parsed?.to ??
+    (ride.type === "get" && ride.to_street
       ? `${abbreviateStreet(ride.to_street)} • ${formatPlace(ride.to_city, ride.to_state)}`
-      : formatPlace(ride.to_city, ride.to_state);
+      : formatPlace(ride.to_city, ride.to_state));
   return { fromLabel, toLabel };
 }
 
@@ -77,6 +94,10 @@ export function RideCard({
       : ride.time_mode === "anytime"
         ? " - Anytime"
         : " - Now";
+  const noteText =
+    parseRouteLabelPrefix(ride.description)?.note ??
+    ride.description?.trim() ??
+    "";
 
   return (
     <article className="card px-4 pb-3 pt-3">
@@ -93,23 +114,20 @@ export function RideCard({
       {/* Always a single sentence: shrinks to fit, ellipsis only if it
           still overflows at the minimum size. */}
       <FitHeadline text={`${headline}${timingSuffix}`} />
-      {ride.from_airport ? (
-        <p className="mt-1 text-xs font-medium text-muted">
-          ✈ {ride.from_airport}
-        </p>
-      ) : null}
       <div className="mt-1.5 text-[13px] text-content/80">
         <RouteTimeline from={fromLabel} to={toLabel} />
       </div>
-      {/* Note box: free text, so same gate as names — signed-in only.
-          Signed-out viewers get no box rather than a wrong one. */}
-      {signedIn && ride.description?.trim() ? (
+      {/* Note box: free text (route-label prefix stripped — it already
+          shows as the endpoint labels above), so same gate as names —
+          signed-in only. Signed-out viewers get no box rather than a
+          wrong one. */}
+      {signedIn && noteText ? (
         <p
-          title={ride.description.trim()}
+          title={noteText}
           className="mt-2 line-clamp-2 rounded-xl border border-hairline px-3 py-2 text-[13px]"
         >
           <span className="font-semibold text-muted">Note: </span>
-          <span className="text-content">{ride.description.trim()}</span>
+          <span className="text-content">{noteText}</span>
         </p>
       ) : null}
     </article>

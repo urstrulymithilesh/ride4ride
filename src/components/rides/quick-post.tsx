@@ -368,6 +368,15 @@ function abbrStreet(street: string): string {
   );
 }
 
+/** University/airport picks fill as "UNT · Denton, TX" / "ORD Airport,
+ *  Chicago, IL" — show those in full (shortAddress would drop the
+ *  state); street addresses shorten as before. */
+function displayAddress(addr: string): string {
+  const t = addr.trim();
+  if (/^[A-Z]{3}\s+Airport,/.test(t) || t.includes(" · ")) return t;
+  return shortAddress(t);
+}
+
 function shortAddress(addr: string): string {
   const parts = addr
     .split(",")
@@ -380,9 +389,10 @@ function shortAddress(addr: string): string {
 
 /**
  * Stepped post wizard opened from the dock + button: mode → places →
- * timing → note. Single-choice steps advance on tap; the places step
- * continues when both addresses are long enough to geocode; the note
- * step posts. Footer Back (beside Continue/Post) walks back. The dock +/X
+ * date & time → note/review. Single-choice steps advance on tap; the
+ * places step continues when both addresses are long enough to geocode;
+ * the date & time step continues once a date and a timing are picked;
+ * the note step posts. Footer Back (beside Continue/Post) walks back. The dock +/X
  * toggle and the in-card X close it — backdrop taps and navigation
  * leave it open. A successful post redirects behind it; the user
  * closes via X.
@@ -454,6 +464,9 @@ export function QuickPost({
     initialDraft ? initialDraft.ampm : now.getHours() < 12 ? "am" : "pm",
   );
   const [clockOpen, setClockOpen] = useState(false);
+  // Either address dropdown being popped up hides the close X below
+  // the card (both fields share this flag via onOpenChange).
+  const [dropdownOpen, setDropdownOpen] = useState(false);
   const clockBoxRef = useRef<HTMLDivElement>(null);
   // Note box auto-grows with its content — no internal scrolling.
   const noteRef = useRef<HTMLTextAreaElement | null>(null);
@@ -574,6 +587,10 @@ export function QuickPost({
   const placesReady =
     fromValue.trim().length >= 5 && toValue.trim().length >= 5;
 
+  // Header flow: New Post > Route > Date & Time > Add Note & Review.
+  // Legacy step 3 (the old separate timing step) folds into step 2.
+  const flowStep = step === 3 ? 2 : step;
+
   if (!mounted) return null;
   return createPortal(
     // All feed chrome (search, dock, recenter, credit, pin sheet)
@@ -589,30 +606,50 @@ export function QuickPost({
       />
       <div className="pointer-events-auto absolute inset-0 overflow-y-auto px-4 py-[calc(1rem+env(safe-area-inset-top))] pb-[calc(1rem+env(safe-area-inset-bottom))] sm:px-6 sm:py-6">
         <div className="flex min-h-full">
-          <div className="m-auto w-full max-w-[340px] sm:max-w-sm">
-            <div data-quickpost-panel className="animate-panel-in glass-dark relative overscroll-contain rounded-[18px] border border-white/15 px-4 pb-4 pt-2 opacity-85 sm:px-8 sm:pb-8 sm:pt-4">
+          <div className="m-auto w-full max-w-[510px] sm:max-w-[576px]">
+            <div data-quickpost-panel className="animate-panel-in glass-dark relative overscroll-contain rounded-[18px] border border-white/15 p-6 opacity-85 sm:p-12">
             <form
               action={formAction}
               onSubmit={() => {
                 submittedRef.current = true;
                 saveDraft();
               }}
-              className="flex flex-col gap-2 sm:gap-4"
+              className="flex flex-col gap-3 sm:gap-6"
             >
-              {/* Negative margins pull the 44px header row up into the
-                  panel's top padding (tap target intact) so the card
-                  top sits tighter. */}
+              {/* Header: full-width one-line step flow. The close X
+                  lives outside/below the card (see below the panel). */}
               {onClose ? (
-                <div className="-my-2 flex items-center justify-between sm:-my-3">
-                  <span className="text-[12px] font-semibold text-white/50">New Post</span>
-                  <button
-                    type="button"
-                    onClick={onClose}
-                    aria-label="Close"
-                    className="flex min-h-11 min-w-11 items-center justify-center text-muted transition-[transform,color] duration-150 hover:text-content active:scale-95 active:text-white"
-                  >
-                    <ClearIcon size={18} />
-                  </button>
+                <div className="pb-[18px] sm:pb-9">
+                  <nav aria-label="Post progress" className="min-w-0">
+                    <ol className="flex flex-nowrap items-center justify-center gap-x-1 whitespace-nowrap text-[10px] leading-4 sm:gap-x-1.5 sm:text-xs sm:leading-5">
+                      {(
+                        [
+                          { label: "New Post", step: 0 },
+                          { label: "Route", step: 1 },
+                          { label: "Date & Time", step: 2 },
+                          { label: "Add Note & Review", step: 4 },
+                        ] as const
+                      ).map((s, i, arr) => (
+                        <li key={s.label} className="flex items-center gap-1 sm:gap-1.5">
+                          <span
+                            aria-current={flowStep === s.step ? "step" : undefined}
+                            className={
+                              flowStep === s.step
+                                ? "font-semibold text-white"
+                                : "text-white/40"
+                            }
+                          >
+                            {s.label}
+                          </span>
+                          {i < arr.length - 1 ? (
+                            <span aria-hidden="true" className="text-white/30">
+                              &gt;
+                            </span>
+                          ) : null}
+                        </li>
+                      ))}
+                    </ol>
+                  </nav>
                 </div>
               ) : null}
               <input type="hidden" name="postMode" value={postMode ?? "need"} />
@@ -636,7 +673,7 @@ export function QuickPost({
               ) : null}
 
               {step === 0 ? (
-                <div className="flex gap-2" role="group" aria-label="Post type">
+                <div className="flex flex-col gap-4" role="group" aria-label="Post type">
                   {(["need", "give"] as const).map((m) => (
                     <button
                       key={m}
@@ -646,7 +683,7 @@ export function QuickPost({
                         setStep(1);
                       }}
                       aria-pressed={postMode === m}
-                      className={`${pill(postMode === m)} flex min-h-11 flex-1 items-center justify-center`}
+                      className={`${pill(postMode === m)} flex min-h-[66px] items-center justify-center px-3 text-[19.5px] font-bold! sm:min-h-[66px] sm:px-[18px] sm:text-[21px]`}
                     >
                       {m === "need" ? "I need ride" : "I give ride"}
                     </button>
@@ -661,7 +698,7 @@ export function QuickPost({
                   <div className="flex gap-2.5">
                     <div
                       aria-hidden="true"
-                      className="flex shrink-0 flex-col items-center pb-[11px] pt-[9px] sm:pb-[15px]"
+                      className="flex shrink-0 flex-col items-center pb-[24px] pt-[24px] sm:pb-[32px] sm:pt-[32px]"
                     >
                       <span className="r4r-route-dot size-1.5 rounded-full border border-white/50" />
                       <span className="r4r-route-line w-px flex-1 bg-white/25" />
@@ -670,7 +707,7 @@ export function QuickPost({
                     <div
                       className={`flex min-w-0 flex-1 flex-col ${postMode === "give" ? "gap-4" : "gap-2"}`}
                     >
-                  <fieldset className="rounded-lg border border-white/15 px-3 pb-0.5 sm:pb-1.5">
+                  <fieldset className="flex items-center rounded-lg border border-white/15 px-3 py-1 sm:py-3">
                     {postMode === "give" ? (
                       <PlaceAutocomplete
                         name="from_address"
@@ -679,11 +716,12 @@ export function QuickPost({
                         required
                         minLength={5}
                         listGapClassName="mt-1"
+                        onOpenChange={setDropdownOpen}
                         placeholder={addrPlaceholder}
                         ariaLabel="Pickup place"
                         kind="all"
                         variant="default"
-                        inputClassName="input min-h-[22px] border-0 bg-transparent px-4 text-center text-base placeholder:truncate placeholder:text-[11px] sm:placeholder:text-xs"
+                        inputClassName="input min-h-[44px] py-2.5 border-0 bg-transparent px-4 text-center text-base placeholder:truncate placeholder:text-[11px] sm:placeholder:text-xs"
                       />
                     ) : (
                       <PlaceAutocomplete
@@ -693,11 +731,12 @@ export function QuickPost({
                         required
                         minLength={5}
                         listGapClassName="mt-1"
+                        onOpenChange={setDropdownOpen}
                         placeholder={addrPlaceholder}
                         ariaLabel="Pickup address"
                         source="address"
                         nearViewer
-                        inputClassName="input min-h-[22px] border-0 bg-transparent px-4 text-center text-base placeholder:truncate placeholder:text-[10px]"
+                        inputClassName="input min-h-[44px] py-2.5 border-0 bg-transparent px-4 text-center text-base placeholder:truncate placeholder:text-[10px]"
                       />
                     )}
                   </fieldset>
@@ -706,7 +745,7 @@ export function QuickPost({
                       Don&apos;t worry, address information is kept private.
                     </p>
                   ) : null}
-                  <fieldset className="rounded-lg border border-white/15 px-3 pb-0.5 sm:pb-1.5">
+                  <fieldset className="flex items-center rounded-lg border border-white/15 px-3 py-1 sm:py-3">
                     {postMode === "give" ? (
                       <PlaceAutocomplete
                         name="to_address"
@@ -715,11 +754,12 @@ export function QuickPost({
                         required
                         minLength={5}
                         listGapClassName="mt-1"
+                        onOpenChange={setDropdownOpen}
                         placeholder={addrPlaceholder}
                         ariaLabel="Drop-off place"
                         kind="all"
                         variant="default"
-                        inputClassName="input min-h-[22px] border-0 bg-transparent px-4 text-center text-base placeholder:truncate placeholder:text-[11px] sm:placeholder:text-xs"
+                        inputClassName="input min-h-[44px] py-2.5 border-0 bg-transparent px-4 text-center text-base placeholder:truncate placeholder:text-[11px] sm:placeholder:text-xs"
                       />
                     ) : (
                       <PlaceAutocomplete
@@ -729,10 +769,11 @@ export function QuickPost({
                         required
                         minLength={5}
                         listGapClassName="mt-1"
+                        onOpenChange={setDropdownOpen}
                         placeholder={addrPlaceholder}
                         ariaLabel="Drop-off address"
                         source="address"
-                        inputClassName="input min-h-[22px] border-0 bg-transparent px-4 text-center text-base placeholder:truncate placeholder:text-[10px]"
+                        inputClassName="input min-h-[44px] py-2.5 border-0 bg-transparent px-4 text-center text-base placeholder:truncate placeholder:text-[10px]"
                       />
                     )}
                   </fieldset>
@@ -771,7 +812,6 @@ export function QuickPost({
                           // submit an impossible combo.
                           if (o !== "today")
                             setTiming((t) => (t === "asap" ? null : t));
-                          if (o !== "custom") setStep(3);
                         }}
                         aria-pressed={dateOption === o}
                         className={`${pill(dateOption === o)} flex min-h-10 flex-1 items-center justify-center sm:min-h-11`}
@@ -780,44 +820,22 @@ export function QuickPost({
                           ? "Today"
                           : o === "tomorrow"
                             ? "Tomorrow"
-                            : "Set date"}
+                            : "Set Date"}
                       </button>
                     ))}
                   </div>
                   {dateOption === "custom" ? (
-                    <>
-                      <input
-                        type="date"
-                        required
-                        value={customDate}
-                        min={addDays(deviceToday(), 2)}
-                        onChange={(e) => setCustomDate(e.target.value)}
-                        aria-label="Pick a date"
-                        className="input min-h-11 w-full text-center [color-scheme:dark]"
-                      />
-                      <div className="flex gap-2">
-                        <BackButton onBack={() => setStep(1)} />
-                        <button
-                          type="button"
-                          onClick={() => customDate && setStep(3)}
-                          disabled={!customDate}
-                          className={FOOTER_BTN}
-                        >
-                          Continue →
-                        </button>
-                      </div>
-                    </>
-                  ) : (
-                    <div className="flex gap-2">
-                      <BackButton onBack={() => setStep(1)} />
-                    </div>
-                  )}
-                </>
-              ) : null}
-
-              {step === 3 ? (
-                <>
-                  <div className="relative" ref={clockBoxRef}>
+                    <input
+                      type="date"
+                      required
+                      value={customDate}
+                      min={addDays(deviceToday(), 2)}
+                      onChange={(e) => setCustomDate(e.target.value)}
+                      aria-label="Pick a date"
+                      className="input min-h-11 w-full text-center [color-scheme:dark]"
+                    />
+                  ) : null}
+                  <div className="relative mt-6 sm:mt-12" ref={clockBoxRef}>
                     <div
                       className="flex gap-2"
                       role="group"
@@ -837,7 +855,6 @@ export function QuickPost({
                           onClick={() => {
                             setTiming(value);
                             setClockOpen(false);
-                            setStep(4);
                           }}
                           aria-pressed={timing === value}
                           className={`${pill(timing === value)} flex min-h-10 flex-1 items-center justify-center sm:min-h-11`}
@@ -856,7 +873,7 @@ export function QuickPost({
                         aria-expanded={timing === "at" && clockOpen}
                         className={`${pill(timing === "at")} flex min-h-10 flex-1 items-center justify-center sm:min-h-11`}
                       >
-                        {timing === "at" ? displayTime : "Enter time"}
+                        {timing === "at" ? displayTime : "Set Time"}
                       </button>
                     </div>
                     {timing === "at" && clockOpen ? (
@@ -889,7 +906,6 @@ export function QuickPost({
                                 onClick={() => {
                                   setAmpm(o);
                                   setClockOpen(false);
-                                  setStep(4);
                                 }}
                                 className={`min-h-10 shrink-0 rounded-lg text-sm transition-[transform,background-color,color] duration-150 active:scale-[0.97] ${
                                   o === ampm
@@ -906,8 +922,15 @@ export function QuickPost({
                     ) : null}
                   </div>
                   <div className="flex gap-2">
-                    <BackButton onBack={() => setStep(2)} className="sm:min-h-12" />
-                    <PostButton />
+                    <BackButton onBack={() => setStep(1)} className="sm:min-h-12" />
+                    <button
+                      type="button"
+                      onClick={() => setStep(4)}
+                      disabled={(dateOption === "custom" && !customDate) || !timing}
+                      className={`${FOOTER_BTN} sm:min-h-12`}
+                    >
+                      Continue →
+                    </button>
                   </div>
                 </>
               ) : null}
@@ -945,8 +968,8 @@ export function QuickPost({
                       </span>
                     </p>
                     <RouteTimeline
-                      from={shortAddress(fromValue) || "…"}
-                      to={shortAddress(toValue) || "…"}
+                      from={displayAddress(fromValue) || "…"}
+                      to={displayAddress(toValue) || "…"}
                       title={`${fromValue} → ${toValue}`}
                       className="mt-1 text-[10px] text-muted"
                     />
@@ -982,13 +1005,25 @@ export function QuickPost({
                   />
 
                   <div className="flex gap-2">
-                    <BackButton onBack={() => setStep(3)} className="sm:min-h-12" />
+                    <BackButton onBack={() => setStep(2)} className="sm:min-h-12" />
                     <PostButton />
                   </div>
                 </>
               ) : null}
             </form>
           </div>
+          {onClose ? (
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close"
+              className={`mx-auto mt-3 flex size-11 shrink-0 items-center justify-center rounded-full border border-hairline bg-app p-0 text-muted transition-[transform,color] duration-150 hover:text-content active:scale-95 active:text-white sm:mt-6 ${
+                dropdownOpen ? "invisible pointer-events-none" : ""
+              }`}
+            >
+              <ClearIcon size={18} />
+            </button>
+          ) : null}
           </div>
         </div>
       </div>

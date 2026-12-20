@@ -17,20 +17,42 @@ export function ChatImage({ path }: { path: string }) {
   const [url, setUrl] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const mintedAtRef = useRef(0);
 
   useEffect(() => {
     let active = true;
     const supabase = createClient();
-    supabase.storage
-      .from(CHAT_BUCKET)
-      .createSignedUrl(path, 3600)
-      .then(({ data, error }) => {
-        if (!active) return;
-        if (error || !data) setFailed(true);
-        else setUrl(data.signedUrl);
-      });
+    const mint = () => {
+      supabase.storage
+        .from(CHAT_BUCKET)
+        .createSignedUrl(path, 3600)
+        .then(({ data, error }) => {
+          if (!active) return;
+          if (error || !data) setFailed(true);
+          else {
+            setFailed(false);
+            mintedAtRef.current = Date.now();
+            setUrl(data.signedUrl);
+          }
+        });
+    };
+    mint();
+    // Signed URLs live 1h: a thread left open past that would show
+    // broken images on scroll-back. Re-mint when the tab returns to
+    // view with a nearly-expired URL.
+    const onVisible = () => {
+      if (
+        document.visibilityState === "visible" &&
+        mintedAtRef.current > 0 &&
+        Date.now() - mintedAtRef.current > 50 * 60 * 1000
+      ) {
+        mint();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
       active = false;
+      document.removeEventListener("visibilitychange", onVisible);
     };
   }, [path]);
 

@@ -12,19 +12,23 @@ export function EmptyState({
   body,
   action,
   tone = "neutral",
+  className,
 }: {
   title: string;
   body?: string;
   action?: ReactNode;
   tone?: "neutral" | "danger";
+  /** Replaces the default top margin (e.g. "mt-0" when a parent
+   *  centers the card itself). */
+  className?: string;
 }) {
   return (
     <div
       role={tone === "danger" ? "alert" : "status"}
       className={
         tone === "danger"
-          ? "reveal card mt-4 border-danger bg-transparent p-8 text-center"
-          : "reveal card mt-16 border-dashed bg-transparent p-8 text-center"
+          ? `reveal card ${className ?? "mt-4"} border-danger bg-transparent p-8 text-center`
+          : `reveal card ${className ?? "mt-16"} bg-transparent p-8 text-center`
       }
     >
       <p className="text-sm font-semibold text-content">{title}</p>

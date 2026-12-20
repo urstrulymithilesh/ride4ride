@@ -124,15 +124,16 @@ export function ChatList({
     [items],
   );
 
+  // Unknown-type chats (ride deleted outright) live in the hail
+  // bucket only — never duplicated across both tabs.
   const visible = sorted.filter(
-    (c) => c.rideType === filter || c.rideType === null,
+    (c) =>
+      c.rideType === filter || (c.rideType === null && filter === "get"),
   );
   const hailCount = items.filter(
     (c) => c.rideType === "get" || c.rideType === null,
   ).length;
-  const carCount = items.filter(
-    (c) => c.rideType === "offer" || c.rideType === null,
-  ).length;
+  const carCount = items.filter((c) => c.rideType === "offer").length;
 
   return (
     <>

@@ -21,7 +21,7 @@ export function SignInPrompt({
 
   return (
     <div
-      className={`card text-center ${compact ? "p-4" : "p-6"}`}
+      className={`card text-center ${compact ? "" : "p-6"}`}
     >
       <p className="text-sm font-medium text-content">Sign in to {action}</p>
       <p className="mt-1 text-sm text-muted">

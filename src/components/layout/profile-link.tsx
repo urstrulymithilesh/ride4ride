@@ -1,12 +1,58 @@
+"use client";
+
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import { PersonGlyph } from "@/components/places/search-icons";
+import { Avatar } from "@/components/profile/avatar";
+import { createClient } from "@/lib/supabase/client";
+
+interface DockAvatar {
+  gender: "male" | "female" | null;
+  name: string;
+}
 
 /**
- * Dock profile slot: the person's glyph, linking to /account.
- * A plain link — no fetch, nothing to go stale. Lights up (big and
- * bright, like the active feed tabs) on the account page.
+ * Dock profile slot, linking to /account. Signed out: the person's
+ * glyph. Signed in: the viewer's avatar in a hairline ring (brighter
+ * ring + scale-up when active, like the active feed tabs). The
+ * signed-in state comes from the browser session + the viewer's own
+ * profile row (world-readable under RLS), refreshed on auth changes —
+ * same client-fetch pattern as ChatBadge, no server fetch in layout.
  */
 export function ProfileLink({ active = false }: { active?: boolean }) {
+  const [avatar, setAvatar] = useState<DockAvatar | null>(null);
+
+  useEffect(() => {
+    let stopped = false;
+    const supabase = createClient();
+
+    const loadProfile = async (userId: string) => {
+      const { data } = await supabase
+        .from("profiles")
+        .select("display_name, gender")
+        .eq("id", userId)
+        .maybeSingle();
+      if (!stopped && data) {
+        setAvatar({ gender: data.gender, name: data.display_name });
+      }
+    };
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (session?.user) {
+        void loadProfile(session.user.id);
+      } else if (!stopped) {
+        setAvatar(null);
+      }
+    });
+
+    return () => {
+      stopped = true;
+      subscription.unsubscribe();
+    };
+  }, []);
+
   return (
     <Link
       href="/account"
@@ -21,7 +67,17 @@ export function ProfileLink({ active = false }: { active?: boolean }) {
           active ? "scale-110" : "scale-90"
         }`}
       >
-        <PersonGlyph height={18} />
+        {avatar ? (
+          <span
+            className={`flex items-center justify-center rounded-full border p-[2px] transition-colors ${
+              active ? "border-white/60" : "border-hairline"
+            }`}
+          >
+            <Avatar gender={avatar.gender} alt={avatar.name} size={34} />
+          </span>
+        ) : (
+          <PersonGlyph height={18} />
+        )}
       </span>
     </Link>
   );

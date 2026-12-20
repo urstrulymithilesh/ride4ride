@@ -38,8 +38,12 @@ function validatePhone(phone: string): string | null {
 
 /**
  * Update the caller's own profile. Writable: display_name,
- * date_of_birth, phone (grants in 0017 + 0020). Everything else stays
- * locked down, so a client update cannot touch it even if attempted.
+ * date_of_birth, phone (grants in 0017 + 0020) and gender (0029 column,
+ * 0035 grant). Everything else stays locked down, so a client update
+ * cannot touch it even if attempted. Gender is optional here: rows
+ * predating 0029 have none, and an unchanged empty pick must not block
+ * saving the other fields — the column is only written when a value
+ * was submitted.
  */
 export async function updateProfile(
   _prev: ProfileState,
@@ -74,7 +78,7 @@ export async function updateProfile(
   if (phoneError) fieldErrors.phone = phoneError;
   const emailError = validateEmailAddress(email);
   if (emailError) fieldErrors.email = emailError;
-  const genderError = validateGender(gender);
+  const genderError = gender ? validateGender(gender) : null;
   if (genderError) fieldErrors.gender = genderError;
   // Validate everything BEFORE any side effect: the email-removal RPC
   // below is irreversible, so it must never run when the rest of the
@@ -111,7 +115,7 @@ export async function updateProfile(
       display_name: displayName,
       date_of_birth: dob,
       phone: phone || null,
-      gender,
+      ...(gender ? { gender } : {}),
     })
     .eq("id", user.id);
 

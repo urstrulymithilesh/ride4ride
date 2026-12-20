@@ -114,15 +114,15 @@ select case when count(*) = 0 then 'PASS' else 'FAIL' end
 -- can be claimed from the client.
 do $$
 declare v_actor uuid;
-  n int;
+  v_claimed int;
 begin
   select id into v_actor from _actors where n = 1;
   begin
     update public.wanted_routes
        set created_by = v_actor
      where created_by is null;
-    get diagnostics n = row_count;
-    if n > 0 then
+    get diagnostics v_claimed = row_count;
+    if v_claimed > 0 then
       raise exception 'FAIL: authenticated user claimed an unowned row';
     end if;
   exception when insufficient_privilege then

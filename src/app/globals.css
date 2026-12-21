@@ -332,6 +332,53 @@ select {
     }
   }
 
+  /* Interactive glass buttons (back, ⋮, scroll-down): touch
+     response modeled on Apple's — press scales the pill down and
+     brightens the material while a specular highlight tracks the
+     finger (--lg-x/--lg-y set by liquidPressMove); release springs
+     back with a slight overshoot. */
+  button.liquid-glass {
+    --lg-x: 50%;
+    --lg-y: 50%;
+    transition:
+      transform 0.38s cubic-bezier(0.34, 1.56, 0.64, 1),
+      filter 0.18s ease-out,
+      box-shadow 0.25s ease-out;
+  }
+  button.liquid-glass::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: radial-gradient(
+      120px 120px at var(--lg-x) var(--lg-y),
+      rgba(255, 255, 255, 0.28),
+      transparent 70%
+    );
+    opacity: 0;
+    transition: opacity 0.18s ease-out;
+    pointer-events: none;
+  }
+  button.liquid-glass:active {
+    transform: scale(0.94);
+    filter: brightness(1.15) saturate(1.15);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+    transition-duration: 0.12s, 0.12s, 0.12s;
+    transition-timing-function: ease-out, ease-out, ease-out;
+  }
+  button.liquid-glass:active::after {
+    opacity: 1;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    button.liquid-glass {
+      transition: none;
+    }
+    button.liquid-glass:active {
+      transform: none;
+      filter: none;
+    }
+  }
+
   /* Where WebKit exposes the real system material, use it. The
      translucent fill/blur above stay as the base layer, so
      environments that parse the property but don't render it (the
@@ -377,10 +424,11 @@ select {
   }
 
   /* /rides board shell: fixed full-viewport height, running BEHIND
-     the liquid-glass dock as well as the header, so posts blur as
-     they pass under both. The scroll region's bottom padding (on
-     the page) accounts for the dock's height (1px border + 64px
-     cell row (min-h-16 quarters) + safe-area) + resting gap. */
+     the floating dock as well as the header, so posts blur/pass under
+     both. The scroll region's bottom padding (on the page) accounts
+     for the dock's footprint from the screen bottom (4px float
+     offset + 1px border + 64px cell row (min-h-16 quarters) + 1px
+     border + safe-area) + resting gap. */
   .rides-board {
     position: fixed;
     top: 0;
@@ -563,12 +611,18 @@ select {
 .r4r-map.maplibregl-map {
   position: absolute;
   inset: 0;
-  background: #ebe8e1;
+  /* 70% of #ebe8e1, matching the dimmed canvas below so tile load
+     doesn't flash bright. */
+  background: #a5a29e;
   color: var(--color-content);
   font-family: inherit;
 }
 .r4r-map .maplibregl-canvas {
   outline: none;
+  /* Tiles always render at 70% brightness so pins, pills and glass
+     chrome stay the brightest layer. Markers are separate DOM
+     elements and are unaffected. */
+  filter: brightness(0.7);
 }
 .r4r-map .maplibregl-ctrl-attrib,
 .r4r-map .maplibregl-ctrl-logo {
@@ -577,7 +631,7 @@ select {
 
 /* While the post form is open, map markers hide with the rest of the
    chrome — pins, cluster pills and the viewer dot all go, leaving
-   only the blurred base map behind the backdrop. QuickPost's mount
+   only the dimmed base map behind the panel. QuickPost's mount
    effect toggles the body class. */
 body.r4r-post-open .maplibregl-marker {
   display: none;

@@ -447,6 +447,12 @@ export function RidesMap({
         } else {
           pill.textContent = ride.miles ?? "ride";
         }
+        // Stash the default label so the selection effect can restore
+        // it; a pin rebuilt while selected opens already relabeled.
+        pill.dataset.labelHtml = pill.innerHTML;
+        if (selectedRef.current === ride.id) {
+          pill.textContent = "I need a ride";
+        }
         return pill;
       };
       // Two layers: every glyph first, every pill after. A pill can never
@@ -637,14 +643,24 @@ export function RidesMap({
     };
   }, [mapEpoch, rides, cluster, coords, selectPin, clearSelection]);
 
-  // Isolation toggle: while a sheet is up every other pin hides;
-  // clearing the selection brings them back. (The rebuild path above
-  // applies the same rule, so refreshes can't flash them back either.)
+  // Isolation toggle + opened-pill label: while a sheet is up every
+  // other pin hides, and the selected pin's pill reads "I need a ride"
+  // (the miles • time label returns on deselect). The rebuild path
+  // above applies the same rules, so refreshes can't flash them back.
   useEffect(() => {
     for (const [key, m] of markersRef.current) {
       if (!key.startsWith("p:")) continue;
       m.getElement().style.display =
         !selectedId || key.startsWith(`p:${selectedId}:`) ? "" : "none";
+      if (!key.endsWith(":pill")) continue;
+      const label =
+        m.getElement().querySelector<HTMLElement>(".r4r-pin-label");
+      if (!label) continue;
+      if (selectedId && key.startsWith(`p:${selectedId}:`)) {
+        label.textContent = "I need a ride";
+      } else if (label.dataset.labelHtml) {
+        label.innerHTML = label.dataset.labelHtml;
+      }
     }
   }, [selectedId]);
 

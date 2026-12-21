@@ -132,14 +132,17 @@ export function RideListCardSkeleton() {
  * Pin-sheet body while the ride fetch is in flight, rendered inside
  * the real glass card shell: 15px semibold header line (≈20px box)
  * over the route timeline at 12px (rail padding centers each dot on
- * its ~17px leading-snug address line). No composer skeleton — the
- * viewer's own posts have none, so showing one would invent chrome.
+ * its ~17px leading-snug address line), plus a composer-height
+ * reservation at the bottom (mt-3, h-14) so the card doesn't jump
+ * when the composer lands inside it. Own posts have no composer —
+ * there the reservation simply collapses on reveal.
  */
 export function PinSheetBodySkeleton() {
   return (
     <div aria-hidden="true">
-      <Skeleton className="h-[20px] w-28" />
-      <div className="flex gap-2.5 text-[12px]">
+      <div className="px-2">
+        <Skeleton className="h-[20px] w-28" />
+        <div className="mt-2 flex gap-2.5 text-[12px]">
         <div className="flex shrink-0 flex-col items-center pb-[6px] pt-[6px]">
           <span className="size-1.5 rounded-full border border-white/50" />
           <span className="w-px flex-1 bg-white/25" />
@@ -150,6 +153,8 @@ export function PinSheetBodySkeleton() {
           <Skeleton className="h-[17px] w-1/2" />
         </div>
       </div>
+      </div>
+      <div className="mt-3 h-14 rounded-[20px] border border-white/10" />
     </div>
   );
 }

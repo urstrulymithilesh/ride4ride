@@ -103,13 +103,13 @@ describe("profile header", () => {
     const now = new Date("2026-11-19T12:00:00Z").getTime();
     expect(
       formatActiveAgo(new Date(now - 55 * 60000).toISOString(), now),
-    ).toBe("55 Minutes ago");
+    ).toBe("55 min");
     expect(
       formatActiveAgo(new Date(now - 60 * 60000).toISOString(), now),
-    ).toBe("1 Hour ago");
+    ).toBe("1 Hour");
     expect(
       formatActiveAgo(new Date(now - 5 * 86400000).toISOString(), now),
-    ).toBe("5 Days ago");
+    ).toBe("5 Days");
     expect(formatActiveAgo(null, now)).toBeNull();
   });
 });

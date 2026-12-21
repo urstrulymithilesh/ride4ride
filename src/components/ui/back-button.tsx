@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { liquidPressMove } from "@/lib/liquid-press";
 
 /** Back arrow: history back, falling back to the feed when there is no
  *  history to go back to (fresh tab, shared link). `circled` wraps it
@@ -24,6 +25,7 @@ export function BackButton({
         }
       }}
       aria-label="Back"
+      onPointerMove={liquidPressMove}
       className={`flex h-11 w-11 items-center justify-center text-content ${
         circled ? "liquid-glass rounded-full" : ""
       }`}

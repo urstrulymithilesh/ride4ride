@@ -405,7 +405,7 @@ async function FeedInner({
             + safe-area) + 12px gap, so the first post rests below the
             divider; bottom padding = dock height + 12px gap, so the
             last post rests above the dock at scroll end. */}
-        <div className="scroll-region min-h-0 flex-1 px-4 pt-[calc(105.5px+env(safe-area-inset-top,0px))] pb-[calc(78px+env(safe-area-inset-bottom,0px))]">
+        <div className="scroll-region min-h-0 flex-1 px-4 pt-[calc(105.5px+env(safe-area-inset-top,0px))] pb-[calc(82px+env(safe-area-inset-bottom,0px))]">
           {ridesError ? (
             <div className="flex h-full flex-col justify-center">
               <EmptyState
@@ -418,7 +418,7 @@ async function FeedInner({
             </div>
           ) : list.length === 0 ? (
             <div className="flex h-full flex-col justify-center">
-              <EmptyState className="mt-0" title="No rides available right now." />
+              <EmptyState className="mt-0 border-0" title="No rides available right now." />
             </div>
           ) : (
             <OfferList rides={list} />

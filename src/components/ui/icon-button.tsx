@@ -7,10 +7,14 @@ import type { ButtonHTMLAttributes, ComponentProps, ReactNode } from "react";
  * Single 44px icon-button recipe used site-wide (back, settings, attach, …).
  * Solid app fill + hairline border — no translucent `bg-app/70` one-offs,
  * no emoji labels. Pair with an inline SVG child. `IconLink` is the same
- * recipe as an anchor, for icon actions that navigate.
+ * recipe as an anchor, for icon actions that navigate. Its `liquid`
+ * variant swaps the solid surface for the shared `.liquid-glass`
+ * material (chat-chrome glass, circular) used by the settings gear.
  */
-const iconButtonClass =
-  "flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-hairline bg-app text-content transition-colors hover:bg-white/10";
+const iconButtonBase =
+  "flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center text-content";
+const iconButtonSurface =
+  "rounded-xl border border-hairline bg-app transition-colors hover:bg-white/10";
 
 export function IconButton({
   children,
@@ -27,7 +31,7 @@ export function IconButton({
       aria-label={label}
       title={label}
       {...rest}
-      className={`${iconButtonClass} ${className}`}
+      className={`${iconButtonBase} ${iconButtonSurface} ${className}`}
     >
       {children}
     </button>
@@ -37,18 +41,25 @@ export function IconButton({
 export function IconLink({
   children,
   label,
+  liquid = false,
   className = "",
   ...rest
 }: {
   children: ReactNode;
   label: string;
+  /** Shared liquid-glass material, circular — the settings gear. */
+  liquid?: boolean;
 } & ComponentProps<typeof Link>) {
   return (
     <Link
       aria-label={label}
       title={label}
       {...rest}
-      className={`${iconButtonClass} ${className}`}
+      className={`${
+        liquid
+          ? `${iconButtonBase} liquid-glass rounded-full transition-transform duration-150 active:scale-95`
+          : `${iconButtonBase} ${iconButtonSurface}`
+      } ${className}`}
     >
       {children}
     </Link>

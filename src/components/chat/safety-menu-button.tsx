@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { liquidPressMove } from "@/lib/liquid-press";
 
 /**
  * Horizontal three-dots button (liquid glass) pinned to the right
@@ -26,7 +27,8 @@ export function SafetyMenuButton() {
       aria-expanded={open}
       aria-label="Safety options"
       title="Safety options"
-      className="liquid-glass flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-white transition-all active:scale-95"
+      onPointerMove={liquidPressMove}
+      className="liquid-glass flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-white"
     >
       <svg
         width="20"

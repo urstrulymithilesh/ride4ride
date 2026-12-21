@@ -59,13 +59,15 @@ function isProfilePath(pathname: string): boolean {
 }
 
 /**
- * Sticky bottom nav: one flush glass bar divided into four equal
- * quarters (grid-cols-4) — hail | car | chats | profile. Each quarter
- * cell is the full tap target and carries its own press feedback
- * (active scale on the cell, not just the icon). Cells are min-h-16
- * with symmetric 10px top/bottom padding so each icon (1.25x active)
- * sits centered with equal space above and below; the safe-area
- * inset is padding on the nav itself, below the icon row. The + post button floats top-right above the bar, recenter
+ * Floating pinned bottom nav: a solid-black pill (1px hairline
+ * stroke) divided into four equal quarters (grid-cols-4) — hail |
+ * car | chats | profile — hovering 4px above the bottom edge
+ * (plus safe-area) with 12px side gutters. Each quarter cell is the
+ * full tap target and carries its own press feedback (wash, brighten,
+ * compress on the cell, icon compression relative to its state).
+ * Cells are min-h-16 with symmetric 10px top/bottom padding so each
+ * icon (1.25x active) sits centered with equal space above and
+ * below. The + post button floats top-right above the bar, recenter
  * top-left. Tabs preserve every other search param (mirroring the
  * page's hrefWith defaults), so switching type never clears filters.
  */
@@ -236,12 +238,12 @@ function FeedDock() {
         href={qs ? `${href}?${qs}` : href}
         aria-current={isActive ? "page" : undefined}
         aria-label={name}
-        className={`flex min-h-16 w-full min-w-0 items-center justify-center pt-2.5 pb-2.5 transition-transform duration-150 active:scale-[0.97] touch-manipulation [text-shadow:0_1px_2px_rgba(0,0,0,0.6)] ${
+        className={`flex min-h-16 w-full min-w-0 items-center justify-center pt-2.5 pb-2.5 group transition-[transform,background-color,color] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] active:bg-white/10 active:text-white active:scale-[0.97] motion-reduce:active:scale-100 touch-manipulation [text-shadow:0_1px_2px_rgba(0,0,0,0.6)] ${
           isActive ? "text-white" : "text-white/40 hover:text-content"
         }`}
       >
         <span
-          className={`flex transition-transform duration-200 ${isActive ? "scale-125" : "scale-90"}`}
+          className={`flex transition-transform duration-200 ${isActive ? "scale-125 group-active:scale-[1.18]" : "scale-90 group-active:scale-[0.85]"}`}
         >
           {label}
         </span>
@@ -254,24 +256,22 @@ function FeedDock() {
       {/* Dock stands down while the post form is open: the card has its
           own X and Back nav, so the dock would only duplicate them.
           In-flow sticky footer at the shell's end (the shell is a
-          min-h-100dvh flex column with #main flex-1 above it), so it
-          sits at the physical bottom on every device and — unlike
-          the old fixed dock with its visual-viewport lift — never
-          jumps when the keyboard opens while searching. The
-          safe-area padding lives on the glass nav (below the icon
-          quarters) so the fill reaches the physical bottom edge on
-          notch / home-indicator devices. */}
+          min-h-100dvh flex column with #main flex-1 above it), floating
+          4px above the bottom edge (plus safe-area) with 12px side
+          gutters — pinned via the sticky offset, so it never jumps
+          when the keyboard opens while searching. The offset carries
+          the safe-area inset on notched devices. */}
       <div
         ref={dockRef}
-        className={`sticky bottom-0 z-[var(--z-chrome)] mx-auto w-full max-w-[480px] ${postOpen ? "hidden" : ""}`}
+        className={`sticky bottom-0 z-[var(--z-chrome)] mx-auto w-full max-w-[480px] px-3 pb-[calc(4px+env(safe-area-inset-bottom,0px))] ${postOpen ? "hidden" : ""}`}
       >
         {/* Recenter belongs to the hail map only; /rides is a list
             board with no map to recenter. Stacked directly above the
-            + button, centred on it (51px from the right edge) with a
-            24px gap: + top sits 87px above the dock top, so the 38px
-            visual starts 149px above it. The hit area is 44px (the
-            wrapper/button below, centre unchanged) so the tap target
-            meets the 44px guideline without growing the circle. */}
+            + button, centred on it (51px from the right edge of the
+            column) with a 24px gap: + top sits 87px above the dock top,
+            so the 38px visual starts 149px above it. The hit area is
+            44px (the wrapper/button below, centre unchanged) so the tap
+            target meets the 44px guideline without growing the circle. */}
         {pathname === "/" ? (
           <span
             data-recenter
@@ -316,9 +316,9 @@ function FeedDock() {
               });
             }}
             aria-label="Recenter map on my location"
-            className="flex h-11 w-11 items-center justify-center rounded-full text-black transition-transform duration-150 active:scale-95"
+            className="flex h-11 w-11 items-center justify-center rounded-full text-white transition-transform duration-150 active:scale-95"
           >
-            <span className="flex h-[38px] w-[38px] items-center justify-center rounded-full bg-white opacity-90 shadow-[0_2px_8px_rgba(0,0,0,0.18),0_10px_28px_rgba(0,0,0,0.28)]">
+            <span className="glass-dark flex h-[38px] w-[38px] items-center justify-center rounded-full border border-white/15 opacity-85">
             <svg
               width="20"
               height="20"
@@ -351,7 +351,7 @@ function FeedDock() {
             aria-label={postOpen ? "Close" : "Post a ride"}
             aria-expanded={postOpen}
             aria-haspopup="dialog"
-            className="r4r-plus-pulse flex h-[72px] w-[72px] items-center justify-center rounded-full bg-white text-black shadow-[0_2px_8px_rgba(0,0,0,0.18),0_10px_28px_rgba(0,0,0,0.28)] transition-transform duration-150 active:scale-95"
+            className="glass-dark r4r-plus-pulse flex h-[72px] w-[72px] items-center justify-center rounded-full border border-white/15 opacity-85 text-white transition-transform duration-150 active:scale-95"
           >
             <span
               aria-hidden="true"
@@ -364,7 +364,7 @@ function FeedDock() {
         ) : null}
         <nav
           aria-label="Ride type"
-          className="liquid-glass relative grid grid-cols-4 rounded-none border-x-0 border-b-0 pb-[env(safe-area-inset-bottom,0px)] [background:rgba(0,0,0,0.85)] [&::before]:hidden"
+          className="glass-dark relative grid grid-cols-4 overflow-hidden rounded-[20px] border border-white/15 opacity-85"
         >
           {tab("get", <HailPersonIcon />, "Need ride")}
           {tab("offer", <SmileyCarIcon />, "Ride available")}
@@ -372,13 +372,15 @@ function FeedDock() {
             href="/chat"
             aria-label="Chats"
             aria-current={isMessages ? "page" : undefined}
-            className={`relative flex min-h-16 w-full min-w-0 items-center justify-center pt-2.5 pb-2.5 transition-transform duration-150 active:scale-[0.97] touch-manipulation ${
+            className={`relative flex min-h-16 w-full min-w-0 items-center justify-center pt-2.5 pb-2.5 group transition-[transform,background-color,color] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] active:bg-white/10 active:text-white active:scale-[0.97] motion-reduce:active:scale-100 touch-manipulation ${
               isMessages ? "text-white" : "text-white/40 hover:text-content"
             }`}
           >
             <span
               className={`flex transition-transform duration-200 ${
-                isMessages ? "scale-125" : "scale-90"
+                isMessages
+                  ? "scale-125 group-active:scale-[1.18]"
+                  : "scale-90 group-active:scale-[0.85]"
               }`}
             >
               <ChatIcon />
@@ -429,9 +431,9 @@ function BottomNavInner() {
 }
 
 /**
- * Bottom chrome: sticky flush glass bar on the feeds, the chat list,
- * and the account page — hail | car | chats | profile in equal
- * quarters, with + floating top-right and recenter top-left above it.
+ * Bottom chrome: floating pinned black pill on the feeds, the chat
+ * list, and the account page — hail | car | chats | profile in equal
+ * quarters, with + floating top-right and recenter above it.
  * Everywhere else the page owns a top-left back button instead.
  */
 export function BottomNav() {

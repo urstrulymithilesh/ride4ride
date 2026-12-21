@@ -6,7 +6,7 @@ import { startConversation } from "@/app/chat/actions";
 import { ChatIcon } from "@/components/places/search-icons";
 import { RouteTimeline } from "@/components/rides/route-timeline";
 import { PinSheetBodySkeleton } from "@/components/ui/skeleton";
-import { abbreviateStreet } from "@/lib/utils/format";
+import { abbreviateStreet, formatMiles } from "@/lib/utils/format";
 import { whenLine } from "@/lib/when-line";
 import { parseRouteLabelPrefix } from "@/lib/route-label";
 
@@ -41,9 +41,23 @@ function SendButton() {
       type="submit"
       disabled={pending}
       aria-disabled={pending}
-      className="flex min-h-6 shrink-0 items-center rounded-lg bg-white px-4 text-sm font-semibold text-black disabled:opacity-60"
+      aria-label={pending ? "Sending" : "Send message"}
+      className="flex size-10 shrink-0 items-center justify-center rounded-full bg-white text-black transition-transform duration-150 active:scale-95 disabled:opacity-60"
     >
-      {pending ? "Sending…" : "Send"}
+      <svg
+        width="18"
+        height="18"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        <path d="M4 12h15" />
+        <path d="m13 6 6 6-6 6" />
+      </svg>
     </button>
   );
 }
@@ -66,8 +80,8 @@ function openerFor(type: string): string {
  * Pin sheet: 360-wide glass card (same fill/radius/opacity as the dock)
  * that pops right below the framed pin — the pin always lands at screen
  * center-x, y=128, so this fixed spot is directly under it. Header
- * (kind · day · time), street-level route, owner row with the dock's
- * chat glyph as a shortcut into the 1:1 conversation.
+ * (kind · day · time) and street-level route, with a pill composer
+ * below it carrying the opener copy into the 1:1 conversation.
  */
 export function PinSheet({
   id,
@@ -102,6 +116,7 @@ export function PinSheet({
   }, [id]);
 
   const parsedLabel = ride ? parseRouteLabelPrefix(ride.description) : null;
+  const distanceLabel = ride ? formatMiles(ride.distance_meters) : null;
 
   return (
     <div
@@ -133,54 +148,53 @@ export function PinSheet({
           </p>
         ) : null}
         {ride ? (
-          <div key={ride.id} className="reveal">
+          <div key={ride.id} className="reveal px-2">
             <div className="flex items-center gap-2">
               <p className="min-w-0 flex-1 text-[15px] font-semibold text-content">
-                <span
-                  className={
-                    ride.type === "get" ? "text-[#34c759]" : "text-content"
-                  }
-                >
-                  {ride.type === "get" ? "Need Ride" : "Ride Available"}
-                </span>{" "}
-                · {whenLine(ride)}
+                {ride.type === "get" ? whenLine(ride) : <>Ride Available · {whenLine(ride)}</>}
               </p>
             </div>
-            <RouteTimeline
-              from={
-                parsedLabel?.from ??
-                endLabel(ride.from_street, ride.from_city, ride.from_state)
-              }
-              to={
-                parsedLabel?.to ??
-                endLabel(ride.to_street, ride.to_city, ride.to_state)
-              }
-              title={`${parsedLabel?.from ?? endLabel(ride.from_street, ride.from_city, ride.from_state)} → ${parsedLabel?.to ?? endLabel(ride.to_street, ride.to_city, ride.to_state)}`}
-              className="text-[12px] text-muted"
-            />
+            <div className="mt-2 flex gap-2">
+              {distanceLabel ? (
+                <span className="flex shrink-0 items-center text-[12px] leading-[17px] text-muted">
+                  {distanceLabel}
+                </span>
+              ) : null}
+              <RouteTimeline
+                from={
+                  parsedLabel?.from ??
+                  endLabel(ride.from_street, ride.from_city, ride.from_state)
+                }
+                to={
+                  parsedLabel?.to ??
+                  endLabel(ride.to_street, ride.to_city, ride.to_state)
+                }
+                title={`${parsedLabel?.from ?? endLabel(ride.from_street, ride.from_city, ride.from_state)} → ${parsedLabel?.to ?? endLabel(ride.to_street, ride.to_city, ride.to_state)}`}
+                className="min-w-0 flex-1 text-[12px] text-muted"
+              />
+            </div>
           </div>
         ) : null}
-      </div>
-      {ride && !ride.is_mine ? (
-        <form
-          action={startConversation}
-          className="reveal glass-dark pointer-events-auto flex items-center gap-2 rounded-[10px] p-2 opacity-90"
-        >
+        {ride && !ride.is_mine ? (
+          <form
+            action={startConversation}
+            className="reveal pointer-events-auto mt-3 flex items-center gap-3 rounded-[20px] border border-hairline bg-black py-2 pl-4 pr-2 shadow-[0_8px_32px_rgba(0,0,0,0.45)]"
+          >
           <input type="hidden" name="rideId" value={ride.id} />
           <input type="hidden" name="body" value={openerFor(ride.type)} />
-          <span aria-hidden="true" className="shrink-0 pl-1 text-white">
-            <ChatIcon size={20} />
+          <span aria-hidden="true" className="shrink-0 text-white">
+            <ChatIcon size={22} />
           </span>
           <p
             aria-label="Message"
-            className="flex min-h-6 min-w-0 flex-1 items-center overflow-hidden rounded-lg border border-white/20 text-ellipsis whitespace-nowrap bg-transparent px-3 text-white"
-            style={{ fontSize: 12 }}
+            className="min-w-0 flex-1 truncate text-[16px] leading-6 text-white"
           >
             {openerFor(ride.type)}
           </p>
           <SendButton />
-        </form>
-      ) : null}
+          </form>
+        ) : null}
+      </div>
       </div>
     </div>
   );

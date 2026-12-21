@@ -70,7 +70,7 @@ export default async function AccountPage() {
         title="Account"
         align="left"
         rightSlot={
-          <IconLink href="/settings" label="Settings">
+          <IconLink href="/settings" label="Settings" liquid>
             <SettingsGearIcon />
           </IconLink>
         }
@@ -114,16 +114,14 @@ export default async function AccountPage() {
       <footer className="mt-8">
         <nav
           aria-label="Legal"
-          className="flex items-center justify-center gap-2 text-[11px] text-muted"
+          className="flex flex-col items-start gap-1.5 text-[11px] text-muted"
         >
           <Link href="/privacy-terms" className="underline underline-offset-4 hover:text-content">
             Privacy & Terms
           </Link>
-          <span aria-hidden="true">•</span>
           <Link href="/about" className="underline underline-offset-4 hover:text-content">
             About
           </Link>
-          <span aria-hidden="true">•</span>
           <Link
             href="/dev"
             className="underline underline-offset-4 hover:text-content"

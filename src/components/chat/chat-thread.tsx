@@ -11,6 +11,7 @@ import {
   MAX_MESSAGE_LENGTH,
 } from "@/lib/chat";
 import { ChatImage } from "@/components/chat/chat-image";
+import { liquidPressMove } from "@/lib/liquid-press";
 import type {
   Message,
   MessageReaction,
@@ -1443,7 +1444,8 @@ export function ChatThread({
                   ? `Jump to latest messages (${unreadBelow} new)`
                   : "Jump to latest messages"
               }
-              className="liquid-glass pointer-events-auto relative flex h-11 w-11 items-center justify-center rounded-full text-content transition-transform active:scale-95"
+              onPointerMove={liquidPressMove}
+              className="liquid-glass pointer-events-auto relative flex h-11 w-11 items-center justify-center rounded-full text-content"
             >
               <svg
                 width="20"

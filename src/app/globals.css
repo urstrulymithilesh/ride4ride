@@ -103,6 +103,18 @@ body {
   -webkit-text-size-adjust: 100%;
 }
 
+/* Page bottom reserve for pages WITHOUT the sticky dock (their
+   content ends, then this breathing room). Dock pages drop it —
+   the in-flow sticky dock takes its own height at the shell end,
+   and the reserve would leave a blank gap above it at scroll end.
+   BottomNavInner toggles the body class. */
+#main {
+  padding-bottom: calc(60px + env(safe-area-inset-bottom, 0px));
+}
+body.r4r-has-dock #main {
+  padding-bottom: 0;
+}
+
 button,
 a,
 [role="button"],
@@ -257,6 +269,97 @@ select {
     }
   }
 
+  /* iOS Liquid Glass for the pinned chat chrome (back, ⋮, name pill,
+     reveal pill, composer), per Apple's HIG materials guidance: the
+     only exact value Apple publishes is a 35% black dimming layer
+     behind clear glass over bright content — used here as the fill
+     (our white bubbles scrolling behind are that bright content).
+     Blur/saturation sit in the researched ranges for glass over dark
+     content (clear: 8–16px blur; saturation ≈150%). Below, the real
+     system material (-apple-visual-effect) is requested when WebKit
+     exposes it, with this recipe as the universal fallback. The
+     perimeter carries iOS's specular rim — a 1px gradient ring
+     brightest along the top edge and corners, faint down the sides,
+     returning along the bottom — with no fill wash, bands, or halo
+     beyond it. Pair with a radius utility. */
+  .liquid-glass {
+    position: relative;
+    isolation: isolate;
+    background: rgb(28 28 32 / 0.35);
+    -webkit-backdrop-filter: blur(16px) saturate(150%);
+    backdrop-filter: blur(16px) saturate(150%);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.45);
+  }
+
+  /* Specular rim ring (masked to a 1px perimeter): light catches
+     the top edge and corners first, wraps the sides faintly, and
+     returns along the bottom — as in Apple's composer material. */
+  @supports (-webkit-mask-composite: xor) or (mask-composite: exclude) {
+    .liquid-glass::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      padding: 0px;
+      background:
+        radial-gradient(
+          50% 130% at 0% 0%,
+          rgba(255, 255, 255, 0.55),
+          transparent 55%
+        ),
+        radial-gradient(
+          50% 130% at 100% 0%,
+          rgba(255, 255, 255, 0.4),
+          transparent 55%
+        ),
+        linear-gradient(
+          180deg,
+          rgba(255, 255, 255, 0.55),
+          rgba(255, 255, 255, 0.22) 35%,
+          rgba(255, 255, 255, 0.14) 62%,
+          rgba(255, 255, 255, 0.4)
+        );
+      -webkit-mask:
+        linear-gradient(#fff 0 0) content-box,
+        linear-gradient(#fff 0 0);
+      -webkit-mask-composite: xor;
+      mask:
+        linear-gradient(#fff 0 0) content-box,
+        linear-gradient(#fff 0 0);
+      mask-composite: exclude;
+      pointer-events: none;
+    }
+  }
+
+  /* Where WebKit exposes the real system material, use it. The
+     translucent fill/blur above stay as the base layer, so
+     environments that parse the property but don't render it (the
+     public web) are unaffected. */
+  @supports (-apple-visual-effect: -apple-system-glass-material) {
+    .liquid-glass {
+      -apple-visual-effect: -apple-system-glass-material;
+    }
+  }
+
+  @supports not (
+    (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))
+  ) {
+    .liquid-glass {
+      background: rgba(24, 24, 26, 0.92);
+    }
+  }
+
+  @media (prefers-reduced-transparency: reduce),
+    (prefers-contrast: more) {
+    .liquid-glass {
+      background: rgba(24, 24, 26, 0.96);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+      border-color: rgba(255, 255, 255, 0.4);
+    }
+  }
+
   /* NOTE: focused/typing fields deliberately keep the exact same shade
      as every other glass surface — no lighter or darker focus variant.
      (Site rule also bans focus rings and edge strokes, so focus reads
@@ -273,16 +376,15 @@ select {
     @apply rounded-2xl border border-hairline bg-app p-4;
   }
 
-  /* /rides board shell: fixed, spanning from the viewport top to the
-     dock's top edge (dock height = 1px border + 6px top pad + 48px
-     profile row + 6px bottom pad + safe-area). Fixed-to-fixed flush
-     is exact on every browser — a dvh-based height is not, because
-     mobile chrome makes 100dvh disagree with the fixed dock's
-     viewport reference by the toolbar height. */
+  /* /rides board shell: fixed full-viewport height, running BEHIND
+     the liquid-glass dock as well as the header, so posts blur as
+     they pass under both. The scroll region's bottom padding (on
+     the page) accounts for the dock's height (1px border + 64px
+     cell row (min-h-16 quarters) + safe-area) + resting gap. */
   .rides-board {
     position: fixed;
     top: 0;
-    bottom: calc(61px + env(safe-area-inset-bottom, 0px));
+    bottom: 0;
   }
 
   /* Bounded scroll region (the /rides post list): momentum touch

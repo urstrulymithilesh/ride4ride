@@ -57,17 +57,32 @@ export default async function MessagesPage() {
     console.error("[messages] conversation list query failed:", convosError.message, convosError);
   }
 
-  const convos = conversations ?? [];
+  // "Delete for me" hides: drop conversations this user hid. If the
+  // hides table isn't there yet (migration pending), this degrades to
+  // showing everything rather than an error page.
+  const { data: hides } = await supabase
+    .from("conversation_hides")
+    .select("conversation_id")
+    .eq("user_id", user.id)
+    .returns<{ conversation_id: string }[]>();
+  const hiddenIds = new Set((hides ?? []).map((h) => h.conversation_id));
+  const convos = (conversations ?? []).filter((c) => !hiddenIds.has(c.id));
 
   if (convosError) {
     return (
       <main className="w-full flex-1 px-5 py-4">
         <PageHeader title="Chats" align="left" />
-        <EmptyState
-          tone="danger"
-          title="Couldn't load your messages."
-          body="Something went wrong on our side. Your conversations are still there — we just can't show them right now."
-          action={<EmptyStateLink href="/chat">Try again</EmptyStateLink>}
+        <ChatList
+          items={[]}
+          currentUserId={user.id}
+          emptyState={
+            <EmptyState
+              tone="danger"
+              title="Couldn't load your messages."
+              body="Something went wrong on our side. Your conversations are still there — we just can't show them right now."
+              action={<EmptyStateLink href="/chat">Try again</EmptyStateLink>}
+            />
+          }
         />
       </main>
     );
@@ -77,9 +92,15 @@ export default async function MessagesPage() {
     return (
       <main className="w-full flex-1 px-5 py-4">
         <PageHeader title="Chats" align="left" />
-        <EmptyState
-          title="No conversations yet."
-          action={<EmptyStateLink href="/">Browse rides to start one</EmptyStateLink>}
+        <ChatList
+          items={[]}
+          currentUserId={user.id}
+          emptyState={
+            <EmptyState
+              title="No conversations yet."
+              action={<EmptyStateLink href="/">Browse rides to start one</EmptyStateLink>}
+            />
+          }
         />
       </main>
     );
@@ -101,7 +122,6 @@ export default async function MessagesPage() {
     { data: rides },
     { data: recentMessages },
     { data: reads },
-    { data: nicknames },
   ] = await Promise.all([
       otherIds.length
         ? supabase.from("profiles").select("id, display_name, gender").in("id", otherIds)
@@ -129,11 +149,6 @@ export default async function MessagesPage() {
             .in("conversation_id", convoIds)
             .returns<ReadRow[]>()
         : Promise.resolve({ data: [] as ReadRow[] }),
-      supabase
-        .from("conversation_nicknames")
-        .select("conversation_id, nickname")
-        .eq("user_id", user.id)
-        .returns<Array<{ conversation_id: string; nickname: string }>>(),
     ]);
 
   const nameById = new Map((profiles ?? []).map((p) => [p.id, p.display_name]));
@@ -150,9 +165,6 @@ export default async function MessagesPage() {
     for (const [id, type] of extra) typeById.set(id, type);
   }
   const readByConvo = new Map((reads ?? []).map((r) => [r.conversation_id, r.last_read_at]));
-  const nicknameByConvo = new Map(
-    (nicknames ?? []).map((n) => [n.conversation_id, n.nickname]),
-  );
 
   // recentMessages is newest-first; first hit per convo is the latest.
   const lastByConvo = new Map<string, MessageRow>();
@@ -183,7 +195,7 @@ export default async function MessagesPage() {
       participant_two: c.participant_two,
       created_at: c.created_at,
       otherId,
-      otherName: nicknameByConvo.get(c.id) ?? nameById.get(otherId) ?? "A member",
+      otherName: nameById.get(otherId) ?? "A member",
       otherGender: genderById.get(otherId) ?? null,
       rideType: (c.ride_id ? typeById.get(c.ride_id) : undefined) ?? null,
       lastBody: last?.body ?? null,

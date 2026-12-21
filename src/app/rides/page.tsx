@@ -378,15 +378,14 @@ async function FeedInner({
   // Ride-available board: no map. Sticky search on top, black page,
   // post cards in a list (tapping one opens the shared PinSheet).
   if (rideType === "offer") {
-    // Fixed board (see .rides-board): header + hairline frozen on
-    // top, posts scroll in the middle region, bottom edge flush
-    // with the fixed dock's top edge.
+    // Fixed board (see .rides-board): glass header frozen on top,
+    // posts scroll full-height behind it and behind the dock.
     return (
-      <main className="rides-board inset-x-0 z-10 mx-auto flex w-full max-w-[480px] flex-col bg-black">
+      <main className="rides-board inset-x-0 z-10 mx-auto flex w-full max-w-[480px] flex-col">
         <div
           data-feed-search
           data-rides-header-divider
-          className="z-30 flex-none border-b border-hairline bg-black px-3 pb-2 pt-[calc(0.75rem+env(safe-area-inset-top))]"
+          className="liquid-glass absolute inset-x-0 top-0 z-30 border-x-0 border-t-0 border-b border-hairline px-3 pb-2 pt-[calc(0.75rem+env(safe-area-inset-top))] [&::before]:hidden"
         >
           <SearchForm
             key={`${sp.from?.trim() ?? ""}|${to}|${airportCode}|${sp.university?.trim() ?? ""}`}
@@ -394,10 +393,19 @@ async function FeedInner({
             fromDefault={sp.from?.trim() || airportLabel || university}
             toDefault={to}
             bottomDropdownAnchorSelector="[data-rides-header-divider]"
+            bare
           />
         </div>
 
-        <div className="scroll-region min-h-0 flex-1">
+        {/* Scroll region runs the full board height BEHIND the glass
+            header and dock, so posts blur as they pass under both
+            (the glass backdrop-filters finally have moving content
+            to refract). Top padding = header height (12px top pad +
+            72.5px search rows/divider + 8px bottom pad + 1px hairline
+            + safe-area) + 12px gap, so the first post rests below the
+            divider; bottom padding = dock height + 12px gap, so the
+            last post rests above the dock at scroll end. */}
+        <div className="scroll-region min-h-0 flex-1 px-4 pt-[calc(105.5px+env(safe-area-inset-top,0px))] pb-[calc(78px+env(safe-area-inset-bottom,0px))]">
           {ridesError ? (
             <div className="flex h-full flex-col justify-center">
               <EmptyState

@@ -3,8 +3,15 @@
 import { useRouter } from "next/navigation";
 
 /** Back arrow: history back, falling back to the feed when there is no
- *  history to go back to (fresh tab, shared link). */
-export function BackButton({ fallback = "/" }: { fallback?: string }) {
+ *  history to go back to (fresh tab, shared link). `circled` wraps it
+ *  in a hairline ring (chat thread header). */
+export function BackButton({
+  fallback = "/",
+  circled = false,
+}: {
+  fallback?: string;
+  circled?: boolean;
+}) {
   const router = useRouter();
   return (
     <button
@@ -17,15 +24,17 @@ export function BackButton({ fallback = "/" }: { fallback?: string }) {
         }
       }}
       aria-label="Back"
-      className="flex h-11 w-11 items-center justify-center text-content"
+      className={`flex h-11 w-11 items-center justify-center text-content ${
+        circled ? "liquid-glass rounded-full" : ""
+      }`}
     >
       <svg
-        width="32"
-        height="24"
+        width={circled ? "24" : "32"}
+        height={circled ? "18" : "24"}
         viewBox="0 0 32 24"
         fill="none"
         stroke="currentColor"
-        strokeWidth="2"
+        strokeWidth={circled ? "2.5" : "2"}
         strokeLinecap="round"
         strokeLinejoin="round"
         aria-hidden="true"

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
@@ -41,16 +42,6 @@ function CarIcon() {
   );
 }
 
-function previewText(item: ChatListItem): string | null {
-  if (!item.lastAt) return null;
-  if (item.lastBody?.trim()) {
-    const prefix = item.lastMine ? "You: " : "";
-    return `${prefix}${item.lastBody.trim()}`;
-  }
-  if (item.lastHasImage) return item.lastMine ? "You sent an image" : "Sent an image";
-  return null;
-}
-
 /**
  * Chat inbox list. Server supplies the initial snapshot; this subscribes
  * to new conversations + messages and refreshes (debounced) so a new
@@ -59,16 +50,17 @@ function previewText(item: ChatListItem): string | null {
 export function ChatList({
   items,
   currentUserId,
+  emptyState,
 }: {
   items: ChatListItem[];
   currentUserId: string;
+  /** Shown instead of the filtered-empty text (e.g. zero conversations
+   *  at all, or a load error) — the category tabs stay pinned above it. */
+  emptyState?: ReactNode;
 }) {
   const router = useRouter();
   const supabase = useMemo(() => createClient(), []);
-  // Default to hail when there are hail chats, else car.
-  const [filter, setFilter] = useState<"get" | "offer">(() =>
-    items.some((c) => c.rideType === "get") ? "get" : "offer",
-  );
+  const [filter, setFilter] = useState<"all" | "get" | "offer">("all");
 
   // Restore inbox scroll after returning from a thread (session-only).
   useEffect(() => {
@@ -128,7 +120,9 @@ export function ChatList({
   // bucket only — never duplicated across both tabs.
   const visible = sorted.filter(
     (c) =>
-      c.rideType === filter || (c.rideType === null && filter === "get"),
+      filter === "all" ||
+      c.rideType === filter ||
+      (c.rideType === null && filter === "get"),
   );
   const hailCount = items.filter(
     (c) => c.rideType === "get" || c.rideType === null,
@@ -138,12 +132,17 @@ export function ChatList({
   return (
     <>
       <div
-        className="mt-3 flex items-center gap-1 rounded-2xl border border-hairline bg-app p-1"
+        className="liquid-glass sticky top-3 z-30 mt-3 flex items-center gap-1 rounded-[20px] p-1"
         role="group"
         aria-label="Filter chats"
       >
         {(
           [
+            {
+              id: "all",
+              count: items.length,
+              icon: <span className="text-sm font-medium">All</span>,
+            },
             { id: "get", count: hailCount, icon: <HailPersonIcon height={18} /> },
             { id: "offer", count: carCount, icon: <CarIcon /> },
           ] as const
@@ -153,8 +152,14 @@ export function ChatList({
             type="button"
             onClick={() => setFilter(tab.id)}
             aria-pressed={filter === tab.id}
-            aria-label={tab.id === "get" ? "Need ride chats" : "Ride available chats"}
-            className={`flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-xl text-sm font-medium transition-colors ${
+            aria-label={
+              tab.id === "all"
+                ? "All chats"
+                : tab.id === "get"
+                  ? "Need ride chats"
+                  : "Ride available chats"
+            }
+            className={`flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-[16px] text-sm font-medium transition-colors ${
               filter === tab.id
                 ? "bg-primary text-black"
                 : "text-muted hover:bg-white/10 hover:text-content"
@@ -171,16 +176,19 @@ export function ChatList({
           </button>
         ))}
       </div>
-      {visible.length === 0 ? (
+      {visible.length === 0 && items.length === 0 && emptyState
+        ? emptyState
+        : visible.length === 0 ? (
         <p className="py-8 text-center text-sm text-faint" role="status">
           {filter === "get"
             ? "No chats where you need a ride."
-            : "No chats where you offer a ride."}
+            : filter === "offer"
+              ? "No chats where you offer a ride."
+              : "No conversations yet."}
         </p>
       ) : null}
     <ul className="reveal-list mt-4 flex flex-col gap-2">
       {visible.map((c) => {
-        const preview = previewText(c);
         const when = c.lastAt ? (formatActiveAgo(c.lastAt) ?? formatPostedAt(c.lastAt)) : null;
         return (
           <li
@@ -211,19 +219,12 @@ export function ChatList({
                     <span className="shrink-0 text-[11px] text-faint">{when}</span>
                   ) : null}
                 </div>
-                {preview ? (
-                  <p
-                    className={`mt-0.5 truncate text-[13px] ${
-                      c.unread > 0
-                        ? "font-medium text-content"
-                        : "text-muted"
-                    }`}
-                  >
-                    {preview}
+                {c.unread > 0 ? (
+                  <p className="mt-0.5 flex items-center gap-1.5 text-[13px] font-medium text-primary">
+                    <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />
+                    {c.unread === 1 ? "New Message" : "New Messages"}
                   </p>
-                ) : (
-                  <p className="mt-0.5 truncate text-[13px] text-faint">No messages yet. Say hello.</p>
-                )}
+                ) : null}
               </div>
               <div className="flex shrink-0 items-center gap-2">
                 {c.unread > 0 ? (

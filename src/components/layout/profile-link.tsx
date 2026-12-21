@@ -58,13 +58,13 @@ export function ProfileLink({ active = false }: { active?: boolean }) {
       href="/account"
       aria-label="profile"
       aria-current={active ? "page" : undefined}
-      className={`flex min-h-12 min-w-0 flex-1 items-center justify-center rounded-full ${
+      className={`flex min-h-16 w-full min-w-0 items-center justify-center pt-2.5 pb-2.5 transition-transform duration-150 active:scale-[0.97] touch-manipulation ${
         active ? "text-white" : "text-white/40 hover:text-content"
       }`}
     >
       <span
-        className={`flex transition-transform duration-200 active:scale-95 ${
-          active ? "scale-110" : "scale-90"
+        className={`flex transition-transform duration-200 ${
+          active ? "scale-125" : "scale-90"
         }`}
       >
         {avatar ? (

@@ -24,11 +24,13 @@ export function ReportButton({
   targetRideId,
   targetUserId,
   label = "Report",
+  className,
 }: {
   targetType: "post" | "user";
   targetRideId?: string;
   targetUserId?: string;
   label?: string;
+  className?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [state, formAction] = useActionState(reportContent, initial);
@@ -46,7 +48,10 @@ export function ReportButton({
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="inline-flex min-h-11 items-center text-xs font-medium text-danger"
+        className={
+          className ??
+          "inline-flex min-h-11 items-center text-xs font-medium text-danger"
+        }
       >
         {label}
       </button>

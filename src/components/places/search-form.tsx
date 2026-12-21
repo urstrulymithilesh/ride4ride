@@ -31,6 +31,7 @@ export function SearchForm({
   fromDefault,
   toDefault,
   bottomDropdownAnchorSelector,
+  bare = false,
 }: {
   type: string;
   fromDefault: string;
@@ -38,6 +39,10 @@ export function SearchForm({
   /** Bottom field's list opens 2px below the element this selects
    *  (the /rides header hairline under the bar). Hail passes none. */
   bottomDropdownAnchorSelector?: string;
+  /** No black fill / rounded corners on the bar itself — the fields
+   *  sit directly on the caller's surface (the /rides liquid-glass
+   *  header). The hail map keeps its filled bar. */
+  bare?: boolean;
 }) {
   const router = useRouter();
 
@@ -170,7 +175,9 @@ export function SearchForm({
           15px top/bottom padding centers each 6px dot on its
           row (same rail as RouteTimeline, shimmer included). Width
           caps at the 480 app column. */}
-      <div className="flex w-[570px] max-w-full items-stretch rounded-[12px] bg-black pl-0">
+      <div
+        className={`flex w-[570px] max-w-full items-stretch pl-0 ${bare ? "bg-transparent" : "rounded-[12px] bg-black"}`}
+      >
         <div
           aria-hidden="true"
           className="flex shrink-0 flex-col items-center pb-[15px] pt-[15px]"

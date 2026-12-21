@@ -110,7 +110,7 @@ export function RideListCardSkeleton() {
   return (
     <div
       aria-hidden="true"
-      className="rounded-[12px] border border-white/15 bg-black px-3.5 py-3"
+      className="liquid-glass rounded-[12px] px-3.5 py-3"
     >
       <Skeleton className="h-[20px] w-3/4" />
       <div className="mt-2 flex gap-2.5 text-[13px]">

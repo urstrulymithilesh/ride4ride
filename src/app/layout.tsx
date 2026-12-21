@@ -30,7 +30,11 @@ export const viewport: Viewport = {
   themeColor: "#000000",
   viewportFit: "cover",
   colorScheme: "dark",
-  interactiveWidget: "resizes-content",
+  // overlays-content: the keyboard overlays the page instead of
+  // resizing the layout viewport, so bottom chrome/board heights
+  // stay put while searching/typing (resizes-content made the
+  // fixed dock jump above the keyboard).
+  interactiveWidget: "overlays-content",
 };
 
 export default async function RootLayout({
@@ -53,7 +57,7 @@ export default async function RootLayout({
               Skip to content
             </a>
             <MapCredit />
-            <div id="main" className="relative flex flex-1 flex-col pb-[calc(60px+env(safe-area-inset-bottom,0px))]">
+            <div id="main" className="relative flex flex-1 flex-col">
               {children}
             </div>
             <BottomNav />

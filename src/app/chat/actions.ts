@@ -254,6 +254,42 @@ export async function deleteConversation(formData: FormData): Promise<void> {
 }
 
 /**
+ * "Delete for me": hide the conversation for the caller only. Inserts
+ * a per-user hide row (RLS: own user only, and only for a
+ * conversation they participate in); the row, messages, and images
+ * stay for the other participant. The inbox filters hides out and
+ * the thread page 404s for a hidden conversation.
+ */
+export async function deleteConversationForMe(formData: FormData): Promise<void> {
+  const user = await getUser();
+  const conversationId = String(formData.get("conversationId") ?? "");
+  if (!user) redirect(`/login?redirectTo=/chat`);
+  if (!conversationId) redirect("/chat");
+
+  const supabase = await createClient();
+
+  const { data: convo } = await supabase
+    .from("conversations")
+    .select("id")
+    .eq("id", conversationId)
+    .maybeSingle<{ id: string }>();
+  if (!convo) redirect("/chat");
+
+  const { error } = await supabase
+    .from("conversation_hides")
+    .upsert(
+      { conversation_id: conversationId, user_id: user.id },
+      { onConflict: "conversation_id,user_id" },
+    );
+  if (error) {
+    console.error("[deleteConversationForMe] hide failed:", error.message, {
+      conversationId,
+    });
+  }
+  redirect("/chat");
+}
+
+/**
  * Set the caller's OWN agreement to reveal addresses for the ride tied to a
  * conversation. Either party can request (first to agree) and the other
  * confirms (second to agree). Mutual agreement flips `agreed`, at which point

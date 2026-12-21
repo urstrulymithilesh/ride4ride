@@ -13,11 +13,13 @@ export function formatDistance(meters: number | null | undefined): string | null
   return `${miles < 10 ? miles.toFixed(1) : Math.round(miles)} mi`;
 }
 
-/** Same distance in words, e.g. 1931 -> "1.2 miles", 1609 -> "1 mile". */
+/** Same distance in words, e.g. 1931 -> "1.2 miles", 1609 -> "1 mile".
+ *  Singular only for a displayed value of exactly 1 — 11/21/31 mi
+ *  must stay plural (string suffix checks mislabel those as 1). */
 export function formatMiles(meters: number | null | undefined): string | null {
   const short = formatDistance(meters);
   if (!short) return null;
-  return short.endsWith("1 mi") ? "1 mile" : short.replace(" mi", " miles");
+  return parseFloat(short) === 1 ? "1 mile" : short.replace(" mi", " miles");
 }
 
 /** 'HH:MM' 24h -> 'h:mm am', e.g. "14:30" -> "2:30 pm". */

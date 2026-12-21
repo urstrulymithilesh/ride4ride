@@ -4,6 +4,7 @@ import {
   formatActiveAgo,
   formatAge,
   formatDistance,
+  formatMiles,
   formatDob,
   formatJoined,
   formatPlace,
@@ -30,6 +31,24 @@ describe("formatDistance", () => {
   it("rounds to whole miles at 10+", () => {
     // 92000m ≈ 57.2 mi
     expect(formatDistance(92000)).toBe("57 mi");
+  });
+});
+
+describe("formatMiles", () => {
+  it("uses the singular only for exactly one mile", () => {
+    // 1609m ≈ 1.0 mi
+    expect(formatMiles(1609)).toBe("1 mile");
+  });
+
+  it("keeps 11/21/31-mile distances plural (regression: suffix match)", () => {
+    // 17703m ≈ 11 mi, 33796m ≈ 21 mi — both end in "1 mi" as strings.
+    expect(formatMiles(17703)).toBe("11 miles");
+    expect(formatMiles(33796)).toBe("21 miles");
+  });
+
+  it("pluralizes fractional miles", () => {
+    // 1931m ≈ 1.2 mi
+    expect(formatMiles(1931)).toBe("1.2 miles");
   });
 });
 

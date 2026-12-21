@@ -10,11 +10,13 @@ import { BackButton } from "@/components/ui/back-button";
 export function PageHeader({
   title,
   backFallback,
+  circledBack = false,
   rightSlot,
   align = "center",
 }: {
-  title: string;
+  title: ReactNode;
   backFallback?: string;
+  circledBack?: boolean;
   rightSlot?: ReactNode;
   align?: "center" | "left";
 }) {
@@ -32,7 +34,7 @@ export function PageHeader({
   return (
     <div className="flex items-center gap-3">
       {backFallback ? (
-        <BackButton fallback={backFallback} />
+        <BackButton fallback={backFallback} circled={circledBack} />
       ) : (
         <span aria-hidden="true" className="block h-11 w-11 shrink-0" />
       )}

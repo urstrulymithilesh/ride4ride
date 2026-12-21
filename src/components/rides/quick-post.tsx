@@ -685,7 +685,7 @@ export function QuickPost({
                       aria-pressed={postMode === m}
                       className={`${pill(postMode === m)} flex min-h-[66px] items-center justify-center px-3 text-[19.5px] font-bold! sm:min-h-[66px] sm:px-[18px] sm:text-[21px]`}
                     >
-                      {m === "need" ? "I need ride" : "I give ride"}
+                      {m === "need" ? "I need a ride" : "I give ride"}
                     </button>
                   ))}
                 </div>

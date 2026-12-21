@@ -70,6 +70,8 @@ export function RevealPanel({
   ownerId,
   currentUserId,
   otherName,
+  subtitle,
+  distance,
   initialReveal,
   initialAddresses,
 }: {
@@ -79,6 +81,11 @@ export function RevealPanel({
   ownerId: string;
   currentUserId: string;
   otherName: string;
+  /** Ride summary line ("Today • 5:30 AM") shown as the revealed
+   *  pill's third line. */
+  subtitle?: string;
+  /** Distance label ("3.5 mi") shown left of the route rail. */
+  distance?: string;
   initialReveal: { owner_agreed: boolean; viewer_agreed: boolean } | null;
   initialAddresses: Addresses | null;
 }) {
@@ -153,27 +160,34 @@ export function RevealPanel({
   // ----- Revealed -----
   if (revealed) {
     return (
-      <div className="card mb-4">
-        <div className="flex items-center gap-2">
-          <p className="text-sm font-semibold text-content">Addresses revealed</p>
-        </div>
+      <div className="liquid-glass mb-4 rounded-2xl p-2">
         {addresses ? (
-          <RouteTimeline
-            from={formatRevealedAddress(addresses.from_address)}
-            to={formatRevealedAddress(addresses.to_address)}
-            rowGap="gap-3"
-            className="mt-3 text-sm text-content"
-          />
+          <div className="flex items-center gap-2.5">
+            {distance ? (
+              <span className="shrink-0 whitespace-nowrap text-[11px] leading-tight text-content">
+                {distance}
+              </span>
+            ) : null}
+            <RouteTimeline
+              from={formatRevealedAddress(addresses.from_address)}
+              to={formatRevealedAddress(addresses.to_address)}
+              rowGap="gap-3"
+              className="min-w-0 flex-1 text-[11px] text-muted"
+            />
+          </div>
         ) : (
-          <p className="mt-2 text-sm text-muted">Loading addresses…</p>
+          <p className="text-sm text-muted">Loading addresses…</p>
         )}
+        {subtitle ? (
+          <p className="mt-2 text-center text-[11px] text-content">{subtitle}</p>
+        ) : null}
       </div>
     );
   }
 
   // ----- Not yet revealed -----
   return (
-    <div className="card mb-4">
+    <div className="liquid-glass mb-4 rounded-2xl p-4">
       <div className="flex items-center gap-2">
         <p className="text-sm font-semibold text-content">
           Addresses hidden until both agree

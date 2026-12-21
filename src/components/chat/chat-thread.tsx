@@ -11,7 +11,6 @@ import {
   MAX_MESSAGE_LENGTH,
 } from "@/lib/chat";
 import { ChatImage } from "@/components/chat/chat-image";
-import { IconButton, AttachIcon } from "@/components/ui/icon-button";
 import type {
   Message,
   MessageReaction,
@@ -86,7 +85,7 @@ export function ChatThread({
   conversationId: string;
   currentUserId: string;
   otherUserId: string;
-  /** Other participant's display name (or my nickname for them). */
+  /** Other participant's display name. */
   otherName: string;
   initialMessages: Message[];
   /** Reactions on the initial page (0039). */
@@ -116,7 +115,6 @@ export function ChatThread({
   const [savingEdit, setSavingEdit] = useState(false);
   const [peerReadAt, setPeerReadAt] = useState<string | null>(initialPeerReadAt);
   const [peerTyping, setPeerTyping] = useState(false);
-  const [peerOnline, setPeerOnline] = useState(false);
   const [hasOlder, setHasOlder] = useState(initialHasOlder);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [replyTo, setReplyTo] = useState<Message | null>(null);
@@ -124,6 +122,22 @@ export function ChatThread({
   const [menuForId, setMenuForId] = useState<string | null>(null);
   const [menuFlipped, setMenuFlipped] = useState(false);
   const [swipe, setSwipe] = useState<{ id: string; dx: number } | null>(null);
+  const [revealAll, setRevealAll] = useState(0);
+  const revealDragRef = useRef<{
+    x: number;
+    y: number;
+    dx: number;
+    lastY: number;
+    /** Smoothed scroll velocity (px/ms) of the current vertical drag. */
+    vel: number;
+    lastT: number;
+    /** Whether this drag engaged vertical scrolling (vs. timestamp reveal). */
+    scrolled: boolean;
+  } | null>(null);
+  const scrollAnimRef = useRef<number | null>(null);
+  /** Desired scrollTop while dragging; the rAF loop eases toward it. */
+  const scrollTargetRef = useRef<number | null>(null);
+  const scrollReducedRef = useRef(false);
   const swipeStartRef = useRef<{ id: string; x: number; y: number } | null>(null);
   const lastTapRef = useRef<{ id: string; time: number } | null>(null);
   const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -139,6 +153,38 @@ export function ChatThread({
   const draftKey = `ride4ride:draft:${conversationId}`;
   const bottomRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const [pinnedPad, setPinnedPad] = useState(0);
+
+  // The header/reveal overlay (#pinned-top, rendered by the page)
+  // floats over this scroller: pad the scroller's top by its
+  // measured height so the first content rests below it, while
+  // messages scroll underneath when scrolling. -16 accounts for
+  // the page's pt-4 already above the scroller; +2 breathing room.
+  useEffect(() => {
+    const el = document.getElementById("pinned-top");
+    if (!el) return;
+    const update = () => setPinnedPad(Math.max(0, el.offsetHeight - 14));
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  // The composer floats over the scroller's bottom the same way:
+  // pad the scroller's bottom by the composer's measured height so
+  // the last message rests above it while older ones scroll under.
+  const composerRef = useRef<HTMLDivElement>(null);
+  const [composerPad, setComposerPad] = useState(0);
+  useEffect(() => {
+    const el = composerRef.current;
+    if (!el) return;
+    const update = () => setComposerPad(el.offsetHeight);
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
   const stickRef = useRef(true);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -406,34 +452,6 @@ export function ChatThread({
     };
   }, [supabase, conversationId, otherUserId]);
 
-  // Presence ("Active now"): ephemeral, P-1-safe like typing. Tracks
-  // on a per-conversation channel while this thread is open; the sync
-  // handler just asks whether the peer's user_id is in the room.
-  useEffect(() => {
-    const channel = supabase
-      .channel(`presence:${conversationId}`)
-      .on("presence", { event: "sync" }, () => {
-        const state = channel.presenceState() as Record<
-          string,
-          Array<{ user_id?: string }>
-        >;
-        const online = Object.values(state)
-          .flat()
-          .some((meta) => meta.user_id === otherUserId);
-        setPeerOnline(online);
-      })
-      .subscribe(async (status) => {
-        if (status === "SUBSCRIBED") {
-          await channel.track({ user_id: currentUserId, online_at: new Date().toISOString() });
-        }
-      });
-    return () => {
-      setPeerOnline(false);
-      void channel.untrack();
-      supabase.removeChannel(channel);
-    };
-  }, [supabase, conversationId, currentUserId, otherUserId]);
-
   // Typing indicator: ephemeral Broadcast on a per-conversation channel.
   // Nothing is stored, nothing is later readable (P-1-safe), and the
   // payload carries no message content — just who + a boolean. The
@@ -525,7 +543,9 @@ export function ChatThread({
     if (!vv) return;
     const onResize = () => {
       const el = scrollRef.current;
-      if (el && stickRef.current) el.scrollTop = el.scrollHeight;
+      if (el && stickRef.current && !revealDragRef.current) {
+        el.scrollTop = el.scrollHeight;
+      }
     };
     vv.addEventListener("resize", onResize);
     return () => vv.removeEventListener("resize", onResize);
@@ -533,14 +553,18 @@ export function ChatThread({
 
   // The message list is its own scroller (header/composer pinned).
   // Stick-to-bottom tracks the container, not the window.
+  function syncStick(el: HTMLDivElement) {
+    const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
+    stickRef.current = nearBottom;
+    setScrolledUp(!nearBottom);
+    if (nearBottom) setUnreadBelow(0);
+  }
+
   function handleScroll() {
     const el = scrollRef.current;
     if (!el) return;
-    const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 240;
-    stickRef.current = nearBottom;
+    syncStick(el);
     setMenuForId(null);
-    setScrolledUp(!nearBottom);
-    if (nearBottom) setUnreadBelow(0);
   }
 
   // First paint: land on the latest INSTANTLY (a smooth glide through
@@ -564,7 +588,120 @@ export function ChatThread({
     });
   }, [messages.length]);
 
+  // Momentum scrolling for the manual drag scroller: on release the
+  // list keeps the finger's velocity, decaying with friction, and
+  // rubber-banded overscroll springs back to the edge.
+  function cancelScrollAnim() {
+    if (scrollAnimRef.current !== null) {
+      cancelAnimationFrame(scrollAnimRef.current);
+      scrollAnimRef.current = null;
+    }
+  }
+  useEffect(() => () => cancelScrollAnim(), []);
+
+  function springScrollBack(bound?: number) {
+    cancelScrollAnim();
+    const el0 = scrollRef.current;
+    if (!el0) return;
+    const max0 = Math.max(0, el0.scrollHeight - el0.clientHeight);
+    // Capture the target edge now — never re-derive it per frame.
+    const target = bound ?? (el0.scrollTop < 0 ? 0 : max0);
+    const reduced =
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduced) {
+      el0.scrollTop = target;
+      syncStick(el0);
+      return;
+    }
+    const step = () => {
+      const el = scrollRef.current;
+      if (!el) {
+        scrollAnimRef.current = null;
+        return;
+      }
+      const dist = target - el.scrollTop;
+      if (Math.abs(dist) <= 0.5) {
+        el.scrollTop = target;
+        syncStick(el);
+        scrollAnimRef.current = null;
+        return;
+      }
+      el.scrollTop += dist * 0.22;
+      syncStick(el);
+      scrollAnimRef.current = requestAnimationFrame(step);
+    };
+    scrollAnimRef.current = requestAnimationFrame(step);
+  }
+
+  function flingScroll(velocity: number) {
+    cancelScrollAnim();
+    const el0 = scrollRef.current;
+    if (!el0) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (Math.abs(velocity) < 0.15) return;
+    let v = velocity;
+    let lastT = performance.now();
+    const step = (t: number) => {
+      const el = scrollRef.current;
+      if (!el) {
+        scrollAnimRef.current = null;
+        return;
+      }
+      const dt = Math.min(50, Math.max(1, t - lastT));
+      lastT = t;
+      const max = Math.max(0, el.scrollHeight - el.clientHeight);
+      const next = el.scrollTop + v * dt;
+      if (next < 0 || next > max) {
+        el.scrollTop = next < 0 ? next * 0.3 : max + (next - max) * 0.3;
+        syncStick(el);
+        springScrollBack(next < 0 ? 0 : max);
+        return;
+      }
+      el.scrollTop = next;
+      syncStick(el);
+      v *= Math.pow(0.95, dt / 16.7);
+      if (Math.abs(v) > 0.02) {
+        scrollAnimRef.current = requestAnimationFrame(step);
+      } else {
+        scrollAnimRef.current = null;
+      }
+    };
+    scrollAnimRef.current = requestAnimationFrame(step);
+  }
+
+  // While dragging, ease scrollTop toward the finger target each
+  // frame (frame-rate independent) instead of snapping per pointer
+  // event — this is what removes the jitter. ~28ms time constant
+  // tracks the finger closely without stepwise jumps.
+  function startSmoothScroll() {
+    if (scrollAnimRef.current !== null) return;
+    let lastT = performance.now();
+    const stepFn = (t: number) => {
+      const el = scrollRef.current;
+      const target = scrollTargetRef.current;
+      if (!el || target === null) {
+        scrollAnimRef.current = null;
+        return;
+      }
+      const dt = Math.min(50, Math.max(1, t - lastT));
+      lastT = t;
+      const dist = target - el.scrollTop;
+      if (Math.abs(dist) <= 0.5) {
+        el.scrollTop = target;
+        syncStick(el);
+        scrollAnimRef.current = null;
+        return;
+      }
+      el.scrollTop += dist * (1 - Math.exp(-dt / 28));
+      syncStick(el);
+      scrollAnimRef.current = requestAnimationFrame(stepFn);
+    };
+    scrollAnimRef.current = requestAnimationFrame(stepFn);
+  }
+
   function jumpToLatest() {
+    cancelScrollAnim();
+    scrollTargetRef.current = null;
     stickRef.current = true;
     setUnreadBelow(0);
     setScrolledUp(false);
@@ -789,16 +926,10 @@ export function ChatThread({
       (!initialSelfReadAt || m.created_at > initialSelfReadAt),
   )?.id;
   const visibleMessages = messages;
+  const effectiveReveal = revealAll;
 
   return (
     <div className="reveal flex min-h-0 flex-1 flex-col">
-      {peerOnline ? (
-        <p className="flex items-center gap-1.5 pt-2 text-xs text-muted" role="status">
-          <span aria-hidden="true" className="h-2 w-2 rounded-full bg-success" />
-          Active now
-        </p>
-      ) : null}
-
       {/* Scroll area: safety/reveal panels ride at the top of it;
           only this region scrolls — header, toolbar and composer
           stay pinned. */}
@@ -806,10 +937,124 @@ export function ChatThread({
         <div
           ref={scrollRef}
           onScroll={handleScroll}
-          className="no-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain"
+          onPointerDown={(e) => {
+            if ((e.target as HTMLElement).closest("button, a, textarea, input")) return;
+            cancelScrollAnim();
+            scrollReducedRef.current = window.matchMedia(
+              "(prefers-reduced-motion: reduce)",
+            ).matches;
+            scrollTargetRef.current = scrollRef.current?.scrollTop ?? null;
+            revealDragRef.current = {
+              x: e.clientX,
+              y: e.clientY,
+              dx: 0,
+              lastY: e.clientY,
+              vel: 0,
+              lastT: performance.now(),
+              scrolled: false,
+            };
+          }}
+          onPointerMove={(e) => {
+            const s = revealDragRef.current;
+            if (!s) return;
+            const dx = e.clientX - s.x;
+            const dy = e.clientY - s.y;
+            s.dx = dx;
+            // Instagram-style: dragging the list left slides every
+            // bubble and fades in all timestamps together. Loose
+            // direction lock (leftward beyond half the vertical
+            // drift counts) so natural diagonal drags still reveal.
+            // Mostly-vertical drags scroll the list MANUALLY: with
+            // touch-action none the browser never claims the gesture
+            // (which used to cancel it via pointercancel mid-reveal).
+            if (dx < 0 && -dx > Math.abs(dy) * 0.5) {
+              setRevealAll(Math.min(1, -dx / 64));
+            } else if (Math.abs(dy) >= Math.abs(dx)) {
+              const el = scrollRef.current;
+              if (el) {
+                const now = performance.now();
+                const dtMs = Math.max(1, now - s.lastT);
+                // 1.5× finger travel: the list moves half again as far.
+                const step = -(e.clientY - s.lastY) * 1.5;
+                const maxTop = Math.max(0, el.scrollHeight - el.clientHeight);
+                const pos = scrollTargetRef.current ?? el.scrollTop;
+                let next = pos + step;
+                // Rubber-band past either edge: resist outward travel,
+                // full speed coming back inside.
+                if (pos < 0) {
+                  next = step < 0 ? pos + step * 0.35 : pos + step;
+                } else if (pos > maxTop) {
+                  next = step > 0 ? pos + step * 0.35 : pos + step;
+                } else if (next < 0) {
+                  next *= 0.35;
+                } else if (next > maxTop) {
+                  next = maxTop + (next - maxTop) * 0.35;
+                }
+                const applied = next - pos;
+                s.vel = s.vel * 0.7 + (applied / dtMs) * 0.3;
+                s.scrolled = true;
+                scrollTargetRef.current = next;
+                if (scrollReducedRef.current) {
+                  el.scrollTop = next;
+                  syncStick(el);
+                } else {
+                  startSmoothScroll();
+                }
+              }
+              setRevealAll(0);
+            } else if (dx >= 0) {
+              setRevealAll(0);
+            }
+            s.lastY = e.clientY;
+            s.lastT = performance.now();
+          }}
+          onPointerUp={() => {
+            const s = revealDragRef.current;
+            revealDragRef.current = null;
+            cancelScrollAnim();
+            scrollTargetRef.current = null;
+            setRevealAll(0);
+            const el = scrollRef.current;
+            if (el && s?.scrolled) {
+              const maxTop = Math.max(0, el.scrollHeight - el.clientHeight);
+              if (el.scrollTop < 0 || el.scrollTop > maxTop) {
+                springScrollBack(el.scrollTop < 0 ? 0 : maxTop);
+              } else {
+                // A finger that paused before lifting isn't flinging.
+                const stale = performance.now() - s.lastT > 90;
+                flingScroll(stale ? 0 : s.vel);
+              }
+            }
+          }}
+          onPointerCancel={() => {
+            revealDragRef.current = null;
+            cancelScrollAnim();
+            scrollTargetRef.current = null;
+            setRevealAll(0);
+            const el = scrollRef.current;
+            if (el) {
+              const maxTop = Math.max(0, el.scrollHeight - el.clientHeight);
+              if (el.scrollTop < 0 || el.scrollTop > maxTop) {
+                springScrollBack(el.scrollTop < 0 ? 0 : maxTop);
+              }
+            }
+          }}
+          style={{
+            touchAction: "none",
+            paddingTop: pinnedPad || undefined,
+            scrollPaddingTop: pinnedPad || undefined,
+            paddingBottom: composerPad || undefined,
+            scrollPaddingBottom: composerPad || undefined,
+            // Scroll-edge fade: messages dissolve as they pass under
+            // the pinned header/composer instead of slicing through
+            // the glass. Fade completes exactly at each measured pad.
+            maskImage: `linear-gradient(to bottom, transparent 0px, black ${pinnedPad}px, black calc(100% - ${composerPad}px), transparent 100%)`,
+            WebkitMaskImage: `linear-gradient(to bottom, transparent 0px, black ${pinnedPad}px, black calc(100% - ${composerPad}px), transparent 100%)`,
+          }}
+          className="no-scrollbar min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain bg-app"
         >
-          {topContent}
-          <div className="space-y-3 py-4" aria-live="polite">
+          <div className="px-5">{topContent}</div>
+          <div className="space-y-3 px-[4px] py-4" aria-live="polite">
         {hasOlder && messages.length > 0 ? (
           <div className="flex justify-center">
             <button
@@ -838,9 +1083,6 @@ export function ChatThread({
               <span className="flex items-center gap-1.5">
                 <span>{timeLabel(m.created_at)}</span>
                 {m.edited_at ? <span>· edited</span> : null}
-                {mine && m.id === lastMineId && peerReadAt && peerReadAt >= m.created_at ? (
-                  <span className="font-medium text-muted">Seen</span>
-                ) : null}
               </span>
             );
             const day = dayKey(m.created_at);
@@ -850,28 +1092,35 @@ export function ChatThread({
               <div
                 key={m.id}
                 id={`msg-${m.id}`}
+                style={{ containerType: "inline-size" }}
                 className={`relative scroll-mt-24 rounded-2xl ${
                   menuForId === m.id ? "z-30" : "z-0"
                 }`}
               >
                 {showDay ? (
-                  <p className="pb-1 pt-2 text-center text-[11px] font-medium text-faint">
+                  <p className="mb-8 pb-1 pt-2 text-center text-[11px] font-medium text-faint">
                     {dayLabel(m.created_at)}
                   </p>
                 ) : null}
                 {m.id === firstUnreadId ? (
                   <div className="flex items-center gap-3 pb-1 pt-2" aria-label="New messages">
-                    <span aria-hidden="true" className="h-px flex-1 bg-hairline" />
+                    <span aria-hidden="true" className="flex-1" />
                     <span className="text-[11px] font-semibold text-faint">New messages</span>
-                    <span aria-hidden="true" className="h-px flex-1 bg-hairline" />
+                    <span aria-hidden="true" className="flex-1" />
                   </div>
                 ) : null}
-                <div className={`flex flex-col ${mine ? "items-end" : "items-start"}`}>
+                <div className={`relative flex flex-col ${mine ? "items-end" : "items-start"}`}>
                   <div
-                    className="flex w-fit max-w-[80%] flex-col"
+                    className={`relative flex w-fit max-w-[80%] flex-col items-end ${
+                      revealAll === 0 && swipe?.id !== m.id
+                        ? "transition-transform duration-200"
+                        : ""
+                    }`}
                     style={{
-                      transform:
-                        swipe?.id === m.id ? `translateX(${swipe.dx}px)` : undefined,
+                      transform: `translateX(${
+                        (swipe?.id === m.id && swipe.dx > 0 ? swipe.dx : 0) -
+                        (mine ? 96 * effectiveReveal : 0)
+                      }px)`,
                     }}
                   >
                   <div
@@ -930,11 +1179,16 @@ export function ChatThread({
                       }
                       // Direction lock: a mostly-vertical drag is a
                       // scroll — don't fight it or move the bubble.
-                      if (Math.abs(dy) >= dx) {
+                      // Horizontal either way moves the bubble: right
+                      // swipes toward reply, left slides reveal the
+                      // timestamp (Instagram-style).
+                      if (Math.abs(dy) >= Math.abs(dx)) {
                         setSwipe(null);
                         return;
                       }
                       if (dx > 0) setSwipe({ id: m.id, dx: Math.min(dx, 72) });
+                      // Leftward drags are handled at the scroller
+                      // level (reveal-all timestamps), not per-bubble.
                       // Commit as soon as the swipe is unmistakably a
                       // reply: waiting for pointerup loses to the
                       // browser claiming the gesture for scrolling
@@ -985,11 +1239,7 @@ export function ChatThread({
                     style={{
                       touchAction: "pan-y",
                     }}
-                    className={`relative w-full select-none rounded-2xl px-3 py-2 text-sm focus-visible:ring-2 focus-visible:ring-primary ${
-                      mine
-                        ? "bg-primary text-black"
-                        : "border border-hairline bg-app text-content"
-                    }`}
+                    className="relative w-full select-none rounded-2xl border border-hairline bg-white/10 px-3 py-2 text-sm text-content focus-visible:ring-2 focus-visible:ring-primary"
                   >
                     {menuForId === m.id ? (
                           <div
@@ -1042,13 +1292,48 @@ export function ChatThread({
                             ) : null}
                           </div>
                     ) : null}
+                    {/* Timestamp: anchored to the bubble content only
+                        (above the reaction pill, outside Seen), so its
+                        vertical center is the bubble's center regardless
+                        of Seen/reaction. Horizontally its right edge
+                        aligns to the row's right edge (one column for
+                        both sides): sent bubbles are right-aligned, so
+                        compensating their -96px slide lands the right
+                        edge on the row edge; incoming bubbles are
+                        left-aligned, so 100cqw (row width) does it. */}
+                    <div className="relative">
+                    {mine ? (
+                      <span
+                        aria-hidden="true"
+                        className="pointer-events-none absolute left-full top-1/2 flex whitespace-nowrap text-[11px] text-muted"
+                        style={{
+                          opacity: Math.max(
+                            0,
+                            Math.min(1, (effectiveReveal - 0.15) / 0.85),
+                          ),
+                          transform: `translate(calc(${(1 - effectiveReveal) * 120 + 96 * effectiveReveal + 12}px - 100%), -50%)`,
+                        }}
+                      >
+                        {timeGroup}
+                      </span>
+                    ) : (
+                      <span
+                        aria-hidden="true"
+                        className="pointer-events-none absolute left-0 top-1/2 flex whitespace-nowrap text-[11px] text-muted"
+                        style={{
+                          opacity: Math.max(
+                            0,
+                            Math.min(1, (effectiveReveal - 0.15) / 0.85),
+                          ),
+                          transform: `translate(calc(${(1 - effectiveReveal) * 120}px + 100cqw - 100% - 12px), -50%)`,
+                        }}
+                      >
+                        {timeGroup}
+                      </span>
+                    )}
                     {m.reply_to_id ? (
                       <div
-                        className={`mb-2 line-clamp-3 rounded-lg border-l-2 px-2 py-1 text-xs ${
-                          mine
-                            ? "border-black/40 bg-black/10 text-black/70"
-                            : "border-hairline bg-white/5 text-muted"
-                        }`}
+                        className="mb-2 line-clamp-3 rounded-lg border-l-2 border-hairline bg-white/5 px-2 py-1 text-xs text-muted"
                       >
                         {quoted ? (
                           <>
@@ -1109,6 +1394,7 @@ export function ChatThread({
                         {renderBody(m.body, mine)}
                       </p>
                     ) : null}
+                    </div>
                     {thumbsUp.length > 0 ? (
                       <div className="mt-1 flex flex-wrap gap-1">
                         <button
@@ -1129,13 +1415,11 @@ export function ChatThread({
                       </div>
                     ) : null}
                   </div>
-                  <div
-                    className={`mt-1 flex items-center text-[11px] text-faint ${
-                      mine ? "justify-end" : "justify-start"
-                    }`}
-                  >
-                    {timeGroup}
-                  </div>
+                  {mine && m.id === lastMineId && peerReadAt && peerReadAt >= m.created_at ? (
+                    <div className="mt-0.5 self-end pr-3 text-[11px] font-medium text-faint">
+                      Seen
+                    </div>
+                  ) : null}
                   </div>
                 </div>
               </div>
@@ -1147,7 +1431,10 @@ export function ChatThread({
         </div>
 
         {scrolledUp && messages.length > 0 ? (
-          <div className="pointer-events-none absolute inset-x-0 bottom-3 z-10 flex justify-center">
+          <div
+            className="pointer-events-none absolute inset-x-0 bottom-3 z-10 flex justify-center"
+            style={{ bottom: composerPad + 12 }}
+          >
             <button
               type="button"
               onClick={jumpToLatest}
@@ -1156,7 +1443,7 @@ export function ChatThread({
                   ? `Jump to latest messages (${unreadBelow} new)`
                   : "Jump to latest messages"
               }
-              className="pointer-events-auto relative flex h-11 w-11 items-center justify-center rounded-full bg-primary text-black shadow-lg transition-transform active:scale-95"
+              className="liquid-glass pointer-events-auto relative flex h-11 w-11 items-center justify-center rounded-full text-content transition-transform active:scale-95"
             >
               <svg
                 width="20"
@@ -1182,10 +1469,17 @@ export function ChatThread({
             </button>
           </div>
         ) : null}
-      </div>
 
+      {/* Composer + typing float over the scroller's bottom (the
+          space behind the composer is scrollable area too). The
+          wrapper is pointer-transparent except on the form itself,
+          so scroll gestures over the gaps still reach the list. */}
+      <div
+        ref={composerRef}
+        className="pointer-events-none absolute inset-x-0 bottom-0 z-20"
+      >
       {peerTyping ? (
-        <p className="pb-1 text-xs text-faint" aria-live="polite">
+        <p className="px-5 pb-1 text-xs text-faint" aria-live="polite">
           Typing…
         </p>
       ) : null}
@@ -1194,7 +1488,7 @@ export function ChatThread({
           every send, so offering the box only produced a generic error. */}
       {blocked ? (
         <p
-          className="safe-bottom border-t border-hairline bg-app px-2 py-4 text-center text-sm text-muted"
+          className="safe-bottom px-5 py-4 text-center text-sm text-muted"
           role="status"
         >
           You blocked this person. Unblock to message again.
@@ -1202,7 +1496,7 @@ export function ChatThread({
       ) : (
       <form
         onSubmit={handleSend}
-        className="safe-bottom border-t border-hairline bg-app pt-3"
+        className="pointer-events-auto safe-bottom px-[4px] pt-3"
       >
         {replyTo ? (
           <div className="mb-2 flex items-center gap-2 rounded-xl border border-hairline bg-app px-3 py-2 text-xs text-muted">
@@ -1255,7 +1549,7 @@ export function ChatThread({
           </p>
         ) : null}
 
-        <div className="flex items-end gap-2 pb-2">
+        <div className="liquid-glass mb-2 flex items-center gap-1 rounded-[20px] p-1.5">
           <input
             ref={fileInputRef}
             type="file"
@@ -1265,18 +1559,33 @@ export function ChatThread({
             className="hidden"
             id="chat-image-input"
           />
-          <IconButton
-            label="Attach images"
+          <button
+            type="button"
+            aria-label="Attach images"
+            title="Attach images"
             onClick={() => fileInputRef.current?.click()}
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-content transition-all hover:bg-white/10 active:scale-95"
           >
-            <AttachIcon />
-          </IconButton>
+            <svg
+              width="26"
+              height="26"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.5"
+              strokeLinecap="round"
+              aria-hidden="true"
+            >
+              <path d="M12 4v16M4 12h16" />
+            </svg>
+          </button>
           <textarea
             ref={textareaRef}
             value={text}
             onFocus={() => {
               // Keyboard is coming up: join the bottom (latest message
               // visible above the keyboard) and clear the unread pill.
+              cancelScrollAnim();
               stickRef.current = true;
               setUnreadBelow(0);
               setScrolledUp(false);
@@ -1297,17 +1606,17 @@ export function ChatThread({
             }}
             rows={1}
             maxLength={MAX_MESSAGE_LENGTH}
-            placeholder="Type a message…"
+            placeholder="Message"
             enterKeyHint="send"
             autoCapitalize="sentences"
             autoCorrect="on"
-            className="input max-h-32 flex-1 resize-none py-2"
+            className="max-h-32 min-w-0 flex-1 resize-none bg-transparent px-1 py-2 text-base text-content outline-none placeholder:text-faint"
           />
           <button
             type="submit"
             disabled={sending || (!text.trim() && files.length === 0)}
             aria-label={sending ? "Sending…" : "Send message"}
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-primary bg-primary text-black shadow-md transition-all hover:opacity-90 active:scale-95 disabled:opacity-40 disabled:shadow-none"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary text-black transition-all hover:opacity-90 active:scale-95 disabled:bg-white/40 disabled:text-black"
           >
             {sending ? (
               <span aria-hidden="true" className="text-sm font-bold leading-none">
@@ -1315,24 +1624,25 @@ export function ChatThread({
               </span>
             ) : (
               <svg
-                width="20"
-                height="20"
+                width="22"
+                height="22"
                 viewBox="0 0 24 24"
                 fill="none"
                 stroke="currentColor"
-                strokeWidth="2.2"
+                strokeWidth="2.5"
                 strokeLinecap="round"
                 strokeLinejoin="round"
                 aria-hidden="true"
-                className="-rotate-90"
               >
-                <path d="M4 12h16M14 6l6 6-6 6" />
+                <path d="M12 19V5M5 12l7-7 7 7" />
               </svg>
             )}
           </button>
         </div>
       </form>
       )}
+      </div>
+      </div>
     </div>
   );
 }

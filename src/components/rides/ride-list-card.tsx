@@ -14,7 +14,7 @@ import { whenLine } from "@/lib/when-line";
 export function RideListCard({ ride }: { ride: RideCardData }) {
   const { fromLabel, toLabel } = rideEndpointLabels(ride);
   return (
-    <article className="rounded-[12px] border border-white/15 bg-black px-3.5 py-3">
+    <article className="liquid-glass rounded-[12px] px-3.5 py-3">
       <p className="text-[15px] font-semibold leading-[20px] text-content">
         <span className={ride.type === "get" ? "text-success" : undefined}>
           {ride.type === "get" ? "Need Ride" : "Ride Available"}

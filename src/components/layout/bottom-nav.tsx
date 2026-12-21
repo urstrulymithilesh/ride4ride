@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { QuickPost, POST_DRAFT_KEY } from "@/components/rides/quick-post";
 import type { PostDraft } from "@/components/rides/quick-post";
 import { ProfileLink } from "@/components/layout/profile-link";
@@ -59,9 +59,13 @@ function isProfilePath(pathname: string): boolean {
 }
 
 /**
- * Sticky bottom nav: one flush glass bar with hail | car | chats |
- * profile, each in an equal quarter so icons space evenly edge to
- * edge. The + post button floats top-right above the bar, recenter
+ * Sticky bottom nav: one flush glass bar divided into four equal
+ * quarters (grid-cols-4) — hail | car | chats | profile. Each quarter
+ * cell is the full tap target and carries its own press feedback
+ * (active scale on the cell, not just the icon). Cells are min-h-16
+ * with symmetric 10px top/bottom padding so each icon (1.25x active)
+ * sits centered with equal space above and below; the safe-area
+ * inset is padding on the nav itself, below the icon row. The + post button floats top-right above the bar, recenter
  * top-left. Tabs preserve every other search param (mirroring the
  * page's hrefWith defaults), so switching type never clears filters.
  */
@@ -70,6 +74,42 @@ function FeedDock() {
   const sp = useSearchParams();
   const pathname = usePathname();
   const router = useRouter();
+  const dockRef = useRef<HTMLDivElement>(null);
+
+  // Keep the dock (and the + button inside it) pinned to the layout
+  // viewport's bottom edge while searching/typing. Sticky/fixed
+  // bottom chrome otherwise rides up with the visual viewport when
+  // the keyboard opens (iOS) — measure the dock's rendered bottom
+  // and counter-transform it back to the layout bottom (minus at
+  // most a 56px browser-toolbar allowance), per visualViewport
+  // event, so it never visibly moves.
+  useEffect(() => {
+    const vv = window.visualViewport;
+    const el = dockRef.current;
+    if (!vv || !el) return;
+    let ty = 0;
+    const apply = () => {
+      if (el.getClientRects().length === 0) return;
+      const overlap = window.innerHeight - vv.height - vv.offsetTop;
+      const allowance = Math.min(56, Math.max(0, overlap));
+      const desired = window.innerHeight - vv.offsetTop - allowance;
+      const dy = desired - el.getBoundingClientRect().bottom;
+      if (Math.abs(dy) > 0.5) {
+        ty += dy;
+        el.style.transform = ty ? `translateY(${ty}px)` : "";
+      }
+    };
+    apply();
+    vv.addEventListener("resize", apply);
+    vv.addEventListener("scroll", apply);
+    window.addEventListener("resize", apply);
+    return () => {
+      vv.removeEventListener("resize", apply);
+      vv.removeEventListener("scroll", apply);
+      window.removeEventListener("resize", apply);
+      el.style.transform = "";
+    };
+  }, []);
 
   // Feed-only auto-refresh, aligned to the wall clock (:00 and :30 of
   // every minute — 2,880 refreshes a day). The camera stash keeps the
@@ -196,12 +236,12 @@ function FeedDock() {
         href={qs ? `${href}?${qs}` : href}
         aria-current={isActive ? "page" : undefined}
         aria-label={name}
-        className={`flex min-h-12 min-w-0 flex-1 items-center justify-center rounded-full [text-shadow:0_1px_2px_rgba(0,0,0,0.6)] ${
+        className={`flex min-h-16 w-full min-w-0 items-center justify-center pt-2.5 pb-2.5 transition-transform duration-150 active:scale-[0.97] touch-manipulation [text-shadow:0_1px_2px_rgba(0,0,0,0.6)] ${
           isActive ? "text-white" : "text-white/40 hover:text-content"
         }`}
       >
         <span
-          className={`flex transition-transform duration-200 active:scale-95 ${isActive ? "scale-110" : "scale-90"}`}
+          className={`flex transition-transform duration-200 ${isActive ? "scale-125" : "scale-90"}`}
         >
           {label}
         </span>
@@ -213,13 +253,17 @@ function FeedDock() {
     <>
       {/* Dock stands down while the post form is open: the card has its
           own X and Back nav, so the dock would only duplicate them.
-          Fixed to the viewport bottom on every device; the safe-area
-          padding lives on the glass nav itself (below) so its fill
-          reaches the physical bottom edge — padding on this wrapper
-          would leave a transparent strip under the dock on notch /
-          home-indicator devices. */}
+          In-flow sticky footer at the shell's end (the shell is a
+          min-h-100dvh flex column with #main flex-1 above it), so it
+          sits at the physical bottom on every device and — unlike
+          the old fixed dock with its visual-viewport lift — never
+          jumps when the keyboard opens while searching. The
+          safe-area padding lives on the glass nav (below the icon
+          quarters) so the fill reaches the physical bottom edge on
+          notch / home-indicator devices. */}
       <div
-        className={`fixed inset-x-0 bottom-0 z-[var(--z-chrome)] mx-auto w-full max-w-[480px] ${postOpen ? "hidden" : ""}`}
+        ref={dockRef}
+        className={`sticky bottom-0 z-[var(--z-chrome)] mx-auto w-full max-w-[480px] ${postOpen ? "hidden" : ""}`}
       >
         {/* Recenter belongs to the hail map only; /rides is a list
             board with no map to recenter. Stacked directly above the
@@ -320,7 +364,7 @@ function FeedDock() {
         ) : null}
         <nav
           aria-label="Ride type"
-          className="glass-dark relative flex items-center justify-between rounded-none border-t border-white/15 px-2 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom,0px))] opacity-90"
+          className="liquid-glass relative grid grid-cols-4 rounded-none border-x-0 border-b-0 pb-[env(safe-area-inset-bottom,0px)] [background:rgba(0,0,0,0.85)] [&::before]:hidden"
         >
           {tab("get", <HailPersonIcon />, "Need ride")}
           {tab("offer", <SmileyCarIcon />, "Ride available")}
@@ -328,13 +372,13 @@ function FeedDock() {
             href="/chat"
             aria-label="Chats"
             aria-current={isMessages ? "page" : undefined}
-            className={`relative flex min-h-12 min-w-0 flex-1 items-center justify-center rounded-full ${
+            className={`relative flex min-h-16 w-full min-w-0 items-center justify-center pt-2.5 pb-2.5 transition-transform duration-150 active:scale-[0.97] touch-manipulation ${
               isMessages ? "text-white" : "text-white/40 hover:text-content"
             }`}
           >
             <span
-              className={`flex transition-transform duration-200 active:scale-95 ${
-                isMessages ? "scale-110" : "scale-90"
+              className={`flex transition-transform duration-200 ${
+                isMessages ? "scale-125" : "scale-90"
               }`}
             >
               <ChatIcon />
@@ -362,12 +406,22 @@ function BottomNavInner() {
   // The dock lives on the two feed routes, the chat list, and profiles.
   // Everything else — settings, legal, auth, threads — keeps its own
   // chrome (usually a top-left back button) instead.
-  if (
-    pathname !== "/" &&
-    pathname !== "/rides" &&
-    pathname !== "/chat" &&
-    !isProfilePath(pathname)
-  ) {
+  const showDock =
+    pathname === "/" ||
+    pathname === "/rides" ||
+    pathname === "/chat" ||
+    isProfilePath(pathname);
+
+  // Dock pages drop #main's bottom reserve (globals.css): the dock
+  // is an in-flow sticky footer taking its own height now.
+  useEffect(() => {
+    document.body.classList.toggle("r4r-has-dock", showDock);
+    return () => {
+      document.body.classList.remove("r4r-has-dock");
+    };
+  }, [showDock]);
+
+  if (!showDock) {
     return null;
   }
 

@@ -12,7 +12,13 @@ import {
   type LocationStatus,
   type ViewerCoords,
 } from "./location-context";
-import { UsaMapSkeleton } from "@/components/ui/skeleton";
+import {
+  ChatRowSkeleton,
+  ChatThreadSkeleton,
+  PageHeaderSkeleton,
+  Skeleton,
+  UsaMapSkeleton,
+} from "@/components/ui/skeleton";
 
 /**
  * Device location gate.
@@ -76,25 +82,6 @@ function writeCache(coords: ViewerCoords) {
   } catch {
     // Private mode etc. — in-memory state still drives this visit.
   }
-}
-
-function CrosshairIcon({ size = 42 }: { size?: number }) {
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.4"
-      aria-hidden="true"
-      className="text-content"
-    >
-      <circle cx="12" cy="12" r="7" />
-      <circle cx="12" cy="12" r="1.8" fill="currentColor" stroke="none" />
-      <path d="M12 2v3M12 19v3M2 12h3M19 12h3" strokeLinecap="round" />
-    </svg>
-  );
 }
 
 export function LocationProvider({ children }: { children: React.ReactNode }) {
@@ -328,7 +315,7 @@ export function LocationProvider({ children }: { children: React.ReactNode }) {
           role="dialog"
           aria-modal="true"
           aria-labelledby="location-gate-title"
-          className="fixed inset-0 z-[100] flex flex-col items-center justify-center overflow-y-auto bg-app px-8 py-10 text-center"
+          className="reveal fixed inset-0 z-[100] flex flex-col items-center justify-center overflow-y-auto bg-app px-8 py-10 text-center"
         >
           {manualOpen ? (
             <>
@@ -375,12 +362,33 @@ export function LocationProvider({ children }: { children: React.ReactNode }) {
             </>
           ) : (
             <>
+              {/* Route-relevant skeleton while location resolves:
+                  map on home, chat surfaces in chat, generic page
+                  skeleton elsewhere — never the USA map off-home. */}
               {pathname === "/" ? (
                 <UsaMapSkeleton className="w-[min(84vw,400px)]" />
+              ) : pathname.startsWith("/chat/") ? (
+                <div className="h-[70dvh] w-full max-w-[480px]">
+                  <ChatThreadSkeleton />
+                </div>
+              ) : pathname === "/chat" ? (
+                <div className="w-full max-w-[480px]">
+                  <PageHeaderSkeleton align="left" />
+                  <div className="mt-4 flex flex-col gap-2">
+                    {[0, 1, 2].map((i) => (
+                      <ChatRowSkeleton key={i} />
+                    ))}
+                  </div>
+                </div>
               ) : (
-                <span className="flex h-16 w-16 items-center justify-center rounded-full border border-white/25">
-                  <CrosshairIcon />
-                </span>
+                <div className="w-full max-w-[480px]">
+                  <PageHeaderSkeleton />
+                  <div className="card mt-4 space-y-4">
+                    <Skeleton className="h-6 w-2/5" />
+                    <Skeleton className="h-6 w-full" />
+                    <Skeleton className="h-6 w-4/5" />
+                  </div>
+                </div>
               )}
               {gateStatus === "checking" ? (
                 <h1 id="location-gate-title" className="sr-only">
@@ -389,7 +397,6 @@ export function LocationProvider({ children }: { children: React.ReactNode }) {
               ) : (
                 <>
                   <div className="mt-5 flex items-center justify-center gap-2">
-                    <CrosshairIcon size={22} />
                     <h1
                       id="location-gate-title"
                       className="text-xl font-semibold text-content"

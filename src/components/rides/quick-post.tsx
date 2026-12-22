@@ -442,6 +442,90 @@ function shortAddress(addr: string): string {
   return `${abbrStreet(parts[0])}, ${parts[1]}`;
 }
 
+const US_STATE_ABBR: Record<string, string> = {
+  alabama: "AL",
+  alaska: "AK",
+  arizona: "AZ",
+  arkansas: "AR",
+  california: "CA",
+  colorado: "CO",
+  connecticut: "CT",
+  delaware: "DE",
+  "district of columbia": "DC",
+  florida: "FL",
+  georgia: "GA",
+  hawaii: "HI",
+  idaho: "ID",
+  illinois: "IL",
+  indiana: "IN",
+  iowa: "IA",
+  kansas: "KS",
+  kentucky: "KY",
+  louisiana: "LA",
+  maine: "ME",
+  maryland: "MD",
+  massachusetts: "MA",
+  michigan: "MI",
+  minnesota: "MN",
+  mississippi: "MS",
+  missouri: "MO",
+  montana: "MT",
+  nebraska: "NE",
+  nevada: "NV",
+  "new hampshire": "NH",
+  "new jersey": "NJ",
+  "new mexico": "NM",
+  "new york": "NY",
+  "north carolina": "NC",
+  "north dakota": "ND",
+  ohio: "OH",
+  oklahoma: "OK",
+  oregon: "OR",
+  pennsylvania: "PA",
+  "rhode island": "RI",
+  "south carolina": "SC",
+  "south dakota": "SD",
+  tennessee: "TN",
+  texas: "TX",
+  utah: "UT",
+  vermont: "VT",
+  virginia: "VA",
+  washington: "WA",
+  "west virginia": "WV",
+  wisconsin: "WI",
+  wyoming: "WY",
+};
+
+/**
+ * Shorten a picked full address for the input box: drop the trailing
+ * country ("United States"), abbreviate the street suffix (Drive ->
+ * Dr, Street -> St, ...), and convert the state name in the final
+ * part to its code (Tennessee 37027 -> TN 37027). Everything else
+ * (house number, city, ZIP) stays so the server geocoder still
+ * receives a complete address.
+ */
+function shortenPickedAddress(addr: string): string {
+  const parts = addr
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (parts.length === 0) return "";
+  while (/^(united states|usa|us)$/i.test(parts[parts.length - 1])) {
+    parts.pop();
+  }
+  if (parts.length === 0) return "";
+  parts[0] = abbrStreet(parts[0]);
+  if (parts.length > 1) {
+    const last = parts[parts.length - 1];
+    const m = last.match(/^([A-Za-z][A-Za-z .]*?)(?:\s+(\d{5}(?:-\d{4})?))?$/);
+    const abbr = m ? US_STATE_ABBR[m[1].trim().toLowerCase()] : undefined;
+    if (m && abbr) {
+      parts[parts.length - 1] = `${abbr}${m[2] ? ` ${m[2]}` : ""}`;
+    }
+  }
+  return parts.join(", ");
+}
+
 /**
  * Stepped post wizard opened from the dock + button: mode → places →
  * date & time → note/review. Single-choice steps advance on tap; the
@@ -706,7 +790,7 @@ export function QuickPost({
       <div className="pointer-events-auto absolute inset-0 overflow-y-auto px-4 py-[calc(1rem+env(safe-area-inset-top))] pb-[calc(1rem+env(safe-area-inset-bottom))] sm:px-6 sm:py-6">
         <div className="flex min-h-full">
           <div className="m-auto w-full max-w-[510px] sm:max-w-[576px]">
-            <div data-quickpost-panel className="animate-panel-in glass-dark relative overscroll-contain rounded-[18px] border border-white/15 p-6 opacity-85 sm:p-12">
+            <div data-quickpost-panel className="animate-panel-in glass-dark relative overscroll-contain rounded-[18px] border border-white/15 p-6 opacity-90 sm:p-12">
             <form
               action={formAction}
               onSubmit={() => {
@@ -806,7 +890,7 @@ export function QuickPost({
                     <div
                       className={`flex min-w-0 flex-1 flex-col ${postMode === "give" ? "gap-4" : "gap-2"}`}
                     >
-                  <fieldset className="flex items-center rounded-lg border border-white/15 px-3 py-1 sm:py-3">
+                  <fieldset className="flex items-center rounded-lg border border-white/15 px-2 py-1 sm:py-3">
                     {postMode === "give" ? (
                       <PlaceAutocomplete
                         name="from_address"
@@ -821,7 +905,7 @@ export function QuickPost({
                         ariaLabel="Pickup place"
                         kind="all"
                         variant="default"
-                        inputClassName="input min-h-[44px] py-2.5 border-0 bg-transparent px-4 text-center text-base placeholder:truncate placeholder:text-[11px] sm:placeholder:text-xs"
+                        inputClassName="input min-h-[44px] py-2.5 border-0 bg-transparent px-1 text-left text-base placeholder:truncate placeholder:text-[11px] sm:placeholder:text-xs"
                       />
                     ) : (
                       <PlaceAutocomplete
@@ -835,9 +919,10 @@ export function QuickPost({
                         surface="glass85"
                         placeholder={addrPlaceholder}
                         ariaLabel="Pickup address"
+                        fillTransform={shortenPickedAddress}
                         source="address"
                         nearViewer
-                        inputClassName="input min-h-[44px] py-2.5 border-0 bg-transparent px-4 text-center text-base placeholder:truncate placeholder:text-[10px]"
+                        inputClassName="input min-h-[44px] py-2.5 border-0 bg-transparent px-1 text-left text-base placeholder:truncate placeholder:text-[10px]"
                       />
                     )}
                   </fieldset>
@@ -846,7 +931,7 @@ export function QuickPost({
                       Don&apos;t worry, address information is kept private.
                     </p>
                   ) : null}
-                  <fieldset className="flex items-center rounded-lg border border-white/15 px-3 py-1 sm:py-3">
+                  <fieldset className="flex items-center rounded-lg border border-white/15 px-2 py-1 sm:py-3">
                     {postMode === "give" ? (
                       <PlaceAutocomplete
                         name="to_address"
@@ -861,7 +946,7 @@ export function QuickPost({
                         ariaLabel="Drop-off place"
                         kind="all"
                         variant="default"
-                        inputClassName="input min-h-[44px] py-2.5 border-0 bg-transparent px-4 text-center text-base placeholder:truncate placeholder:text-[11px] sm:placeholder:text-xs"
+                        inputClassName="input min-h-[44px] py-2.5 border-0 bg-transparent px-1 text-left text-base placeholder:truncate placeholder:text-[11px] sm:placeholder:text-xs"
                       />
                     ) : (
                       <PlaceAutocomplete
@@ -875,8 +960,9 @@ export function QuickPost({
                         surface="glass85"
                         placeholder={addrPlaceholder}
                         ariaLabel="Drop-off address"
+                        fillTransform={shortenPickedAddress}
                         source="address"
-                        inputClassName="input min-h-[44px] py-2.5 border-0 bg-transparent px-4 text-center text-base placeholder:truncate placeholder:text-[10px]"
+                        inputClassName="input min-h-[44px] py-2.5 border-0 bg-transparent px-1 text-left text-base placeholder:truncate placeholder:text-[10px]"
                       />
                     )}
                   </fieldset>

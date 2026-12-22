@@ -43,8 +43,8 @@ export const metadata: Metadata = { title: "Conversation" };
 function CarIcon() {
   return (
     <svg
-      width="12"
-      height="10"
+      width="42"
+      height="30"
       viewBox="113 26 593 424"
       fill="none"
       aria-hidden="true"
@@ -273,14 +273,32 @@ export default async function ConversationPage({
         <div className="pointer-events-auto relative pb-3">
         <PageHeader
           title={
-            <span className="liquid-glass inline-flex max-w-full flex-col items-center rounded-full px-3.5 py-1.5 text-[15px] font-semibold leading-tight text-content">
-              <span className="flex max-w-full items-center gap-1.5">
+            <span className="inline-flex max-w-full flex-col items-center gap-0">
+              <span aria-hidden="true" className="shrink-0 text-muted">
                 {otherRideType === "get" ? (
-                  <HailPersonIcon height={18} />
+                  <HailPersonIcon height={30} />
                 ) : otherRideType === "offer" ? (
                   <CarIcon />
                 ) : null}
-                <span className="truncate">{otherName}</span>
+              </span>
+              <span className="liquid-glass inline-flex max-w-full flex-col items-center rounded-full px-3.5 py-[2px] text-[15px] font-semibold leading-tight text-content">
+                <span className="flex max-w-full items-center gap-1">
+                  <span className="truncate">{otherName}</span>
+                  <svg
+                    width="7"
+                    height="11"
+                    viewBox="0 0 8 12"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.8"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                    className="shrink-0"
+                  >
+                    <path d="M1.5 1.5L6.5 6L1.5 10.5" />
+                  </svg>
+                </span>
               </span>
             </span>
           }

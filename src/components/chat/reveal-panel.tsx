@@ -179,7 +179,7 @@ export function RevealPanel({
           <p className="text-sm text-muted">Loading addresses…</p>
         )}
         {subtitle ? (
-          <p className="mt-2 text-center text-[11px] text-content">{subtitle}</p>
+          <p className="mt-2 text-center text-[11px] font-bold text-content">{subtitle}</p>
         ) : null}
       </div>
     );

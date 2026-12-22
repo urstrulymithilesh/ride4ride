@@ -23,6 +23,7 @@ export function PlaceAutocomplete({
   value,
   onValueChange,
   onPick,
+  fillTransform,
   onOpenChange,
   placeholder,
   ariaLabel,
@@ -51,6 +52,10 @@ export function PlaceAutocomplete({
   value: string;
   onValueChange: (next: string) => void;
   onPick?: (place: PlaceOption) => void;
+  /** Transform the picked fill text before it lands in the input
+   *  (e.g. shorten a full address). The transformed value is what
+   *  onValueChange receives and what suppresses the re-search. */
+  fillTransform?: (value: string) => string;
   /** Notified when the suggestion dropdown opens/closes (e.g. so a
    *  host can hide chrome behind the list). */
   onOpenChange?: (open: boolean) => void;
@@ -315,7 +320,8 @@ export function PlaceAutocomplete({
     // the server geocoder can resolve them; place picks keep their
     // human-readable name ("Lewis University") rather than the machine
     // value ("Lockport, IL").
-    const next = opt.fill ?? opt.title;
+    const raw = opt.fill ?? opt.title;
+    const next = fillTransform ? fillTransform(raw) : raw;
     lastPicked.current = next;
     requestSeq.current += 1;
     onValueChange(next);
@@ -540,7 +546,7 @@ export function PlaceAutocomplete({
         role="combobox"
         aria-autocomplete="list"
         autoComplete="off"
-        className={`${inputClassName}${clearable && value ? " pr-12" : ""}`}
+        className={`${inputClassName} addr-field${clearable && value ? " pr-12" : ""}`}
       />
       {/* Clear-text X on the right, feed search only and only while
           there is something to clear. Mousedown is swallowed so focus

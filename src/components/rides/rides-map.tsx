@@ -491,12 +491,12 @@ export function RidesMap({
         markerEl.append(pillFor(ride));
         markerEl.addEventListener("click", onTap(ride));
         // Same point as the glyph, lifted one glyph-height (28px, sized
-        // to match the dock's active hail icon) + the 1px gap so the
+        // to match the dock's active hail icon) + the 2px gap so the
         // pill sits exactly where the stacked layout put it.
         const marker = new Ctor({
           element: markerEl,
           anchor: "bottom",
-          offset: [0, -29],
+          offset: [0, -30],
         })
           .setLngLat([ride.lng, ride.lat])
           .addTo(map);

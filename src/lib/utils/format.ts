@@ -184,9 +184,8 @@ export function formatDob(ymd: string | null): string {
 }
 
 /**
- * Relative activity for the profile line ("55 min", "2 Hours",
- * "3 Days"). Units read capitalized per the profile design.
- * Null when there is nothing recent to show (or no timestamp at all).
+ * Compact relative activity ("just now", "55m", "2h", "4d"). At 7+
+ * days it returns null so callers fall back to an absolute date.
  */
 export function formatActiveAgo(
   iso: string | null,
@@ -196,11 +195,11 @@ export function formatActiveAgo(
   const ms = now - new Date(iso).getTime();
   if (Number.isNaN(ms) || ms < 0) return null;
   const minutes = Math.floor(ms / 60000);
-  if (minutes < 1) return "Just now";
-  if (minutes < 60) return `${minutes} min`;
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes}m`;
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours} Hour${hours === 1 ? "" : "s"}`;
+  if (hours < 24) return `${hours}h`;
   const days = Math.floor(hours / 24);
-  if (days < 30) return `${days} Day${days === 1 ? "" : "s"}`;
+  if (days < 7) return `${days}d`;
   return null;
 }

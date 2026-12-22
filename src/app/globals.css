@@ -548,6 +548,29 @@ select {
     @apply py-2;
   }
 
+  /* Address fields (PlaceAutocomplete): typed text is left-aligned;
+     the placeholder sits centered while the field is empty and, on
+     focus, slides smoothly left while fading out (padding-right on
+     the ::placeholder box shifts its center leftward). Blurring an
+     emptied field reverses the slide back to center. */
+  .addr-field::placeholder {
+    text-align: center;
+    padding-right: 0;
+    opacity: 1;
+    transition:
+      padding-right 300ms ease,
+      opacity 300ms ease;
+  }
+  .addr-field:focus::placeholder {
+    padding-right: 60%;
+    opacity: 0;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .addr-field::placeholder {
+      transition: none;
+    }
+  }
+
   /* Hide scrollbars while keeping scrollability (e.g. short textareas
      where a scrollbar track is pure chrome noise). */
   .no-scrollbar {
@@ -611,18 +634,18 @@ select {
 .r4r-map.maplibregl-map {
   position: absolute;
   inset: 0;
-  /* 70% of #ebe8e1, matching the dimmed canvas below so tile load
+  /* 80% of #ebe8e1, matching the dimmed canvas below so tile load
      doesn't flash bright. */
-  background: #a5a29e;
+  background: #bcb9b4;
   color: var(--color-content);
   font-family: inherit;
 }
 .r4r-map .maplibregl-canvas {
   outline: none;
-  /* Tiles always render at 70% brightness so pins, pills and glass
+  /* Tiles always render at 80% brightness so pins, pills and glass
      chrome stay the brightest layer. Markers are separate DOM
      elements and are unaffected. */
-  filter: brightness(0.7);
+  filter: brightness(0.8);
 }
 .r4r-map .maplibregl-ctrl-attrib,
 .r4r-map .maplibregl-ctrl-logo {

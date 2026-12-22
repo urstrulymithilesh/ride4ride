@@ -318,7 +318,7 @@ function FeedDock() {
             aria-label="Recenter map on my location"
             className="flex h-11 w-11 items-center justify-center rounded-full text-white transition-transform duration-150 active:scale-95"
           >
-            <span className="glass-dark flex h-[38px] w-[38px] items-center justify-center rounded-full border border-white/15 opacity-85">
+            <span className="glass-dark flex h-[38px] w-[38px] items-center justify-center rounded-full border border-white/15 opacity-90">
             <svg
               width="20"
               height="20"
@@ -351,7 +351,7 @@ function FeedDock() {
             aria-label={postOpen ? "Close" : "Post a ride"}
             aria-expanded={postOpen}
             aria-haspopup="dialog"
-            className="glass-dark r4r-plus-pulse flex h-[72px] w-[72px] items-center justify-center rounded-full border border-white/15 opacity-85 text-white transition-transform duration-150 active:scale-95"
+            className="glass-dark r4r-plus-pulse flex h-[72px] w-[72px] items-center justify-center rounded-full border border-white/15 opacity-90 text-white transition-transform duration-150 active:scale-95"
           >
             <span
               aria-hidden="true"
@@ -364,7 +364,7 @@ function FeedDock() {
         ) : null}
         <nav
           aria-label="Ride type"
-          className="glass-dark relative grid grid-cols-4 overflow-hidden rounded-[20px] border border-white/15 opacity-85"
+          className="glass-dark relative grid grid-cols-4 overflow-hidden rounded-[20px] border border-white/15 opacity-90"
         >
           {tab("get", <HailPersonIcon />, "Need ride")}
           {tab("offer", <SmileyCarIcon />, "Ride available")}

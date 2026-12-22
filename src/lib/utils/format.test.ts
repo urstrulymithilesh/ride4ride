@@ -99,17 +99,26 @@ describe("profile header", () => {
     expect(formatDob("not-a-date")).toBe("—");
     expect(formatDob("2002-13-40")).toBe("—");
   });
-  it("renders capitalized activity recency", () => {
+  it("renders compact activity recency", () => {
     const now = new Date("2026-11-19T12:00:00Z").getTime();
     expect(
+      formatActiveAgo(new Date(now - 30 * 1000).toISOString(), now),
+    ).toBe("just now");
+    expect(
       formatActiveAgo(new Date(now - 55 * 60000).toISOString(), now),
-    ).toBe("55 min");
+    ).toBe("55m");
     expect(
       formatActiveAgo(new Date(now - 60 * 60000).toISOString(), now),
-    ).toBe("1 Hour");
+    ).toBe("1h");
     expect(
       formatActiveAgo(new Date(now - 5 * 86400000).toISOString(), now),
-    ).toBe("5 Days");
+    ).toBe("5d");
+    expect(
+      formatActiveAgo(new Date(now - 8 * 86400000).toISOString(), now),
+    ).toBeNull();
+    expect(
+      formatActiveAgo(new Date(now - 40 * 86400000).toISOString(), now),
+    ).toBeNull();
     expect(formatActiveAgo(null, now)).toBeNull();
   });
 });

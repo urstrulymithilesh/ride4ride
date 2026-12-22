@@ -1055,7 +1055,7 @@ export function ChatThread({
           className="no-scrollbar min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain bg-app"
         >
           <div className="px-5">{topContent}</div>
-          <div className="space-y-3 px-[4px] py-4" aria-live="polite">
+          <div className="space-y-1.5 px-[4px] py-4" aria-live="polite">
         {hasOlder && messages.length > 0 ? (
           <div className="flex justify-center">
             <button
@@ -1120,7 +1120,7 @@ export function ChatThread({
                     style={{
                       transform: `translateX(${
                         (swipe?.id === m.id && swipe.dx > 0 ? swipe.dx : 0) -
-                        (mine ? 96 * effectiveReveal : 0)
+                        (mine ? 60 * effectiveReveal : 0)
                       }px)`,
                     }}
                   >
@@ -1240,7 +1240,9 @@ export function ChatThread({
                     style={{
                       touchAction: "pan-y",
                     }}
-                    className="relative w-full select-none rounded-2xl border border-hairline bg-white/10 px-3 py-2 text-sm text-content focus-visible:ring-2 focus-visible:ring-primary"
+                    className={`relative w-full select-none rounded-2xl border border-hairline bg-white/10 px-3 py-2 text-sm text-content focus-visible:ring-2 focus-visible:ring-primary ${
+                      mine ? "rounded-tr-none" : "rounded-tl-none"
+                    }`}
                   >
                     {menuForId === m.id ? (
                           <div
@@ -1312,7 +1314,7 @@ export function ChatThread({
                             0,
                             Math.min(1, (effectiveReveal - 0.15) / 0.85),
                           ),
-                          transform: `translate(calc(${(1 - effectiveReveal) * 120 + 96 * effectiveReveal + 12}px - 100%), -50%)`,
+                          transform: `translate(calc(${(1 - effectiveReveal) * 120 + 60 * effectiveReveal + 12}px - 100%), -50%)`,
                         }}
                       >
                         {timeGroup}
@@ -1397,7 +1399,11 @@ export function ChatThread({
                     ) : null}
                     </div>
                     {thumbsUp.length > 0 ? (
-                      <div className="mt-1 flex flex-wrap gap-1">
+                      <div
+                        className={`absolute top-1/2 z-10 flex -translate-y-1/2 flex-wrap gap-1 ${
+                          mine ? "right-full mr-[2px]" : "left-full ml-[2px]"
+                        }`}
+                      >
                         <button
                           type="button"
                           onClick={() => toggleReaction(m.id, "👍")}
@@ -1405,11 +1411,7 @@ export function ChatThread({
                           aria-label={
                             myThumbsUp ? "Remove your thumbs up" : "React with thumbs up"
                           }
-                          className={`inline-flex min-h-7 items-center rounded-full border px-2 text-xs leading-none ${
-                            myThumbsUp
-                              ? "border-primary bg-primary"
-                              : "border-hairline bg-transparent"
-                          }`}
+                          className="inline-flex min-h-7 items-center justify-center px-1 text-sm leading-none"
                         >
                           <span aria-hidden="true">👍</span>
                         </button>
@@ -1501,19 +1503,31 @@ export function ChatThread({
         className="pointer-events-auto safe-bottom px-[4px] pt-3"
       >
         {replyTo ? (
-          <div className="mb-2 flex items-center gap-2 rounded-xl border border-hairline bg-app px-3 py-2 text-xs text-muted">
+          <div className="liquid-glass mb-2 flex items-center gap-3 rounded-[20px] px-4 py-[3px] text-base text-muted">
             <span className="min-w-0 flex-1 truncate">
               <span className="font-semibold text-content">
-                Replying to {replyTo.sender_id === currentUserId ? "yourself" : "them"}:
+                Reply to:
               </span>{" "}
               {snippetOf(replyTo)}
             </span>
             <button
               type="button"
+              aria-label="Cancel reply"
               onClick={() => setReplyTo(null)}
-              className="shrink-0 font-medium text-danger"
+              className="flex h-11 w-11 shrink-0 items-center justify-center text-danger"
             >
-              Cancel
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.5"
+                strokeLinecap="round"
+                aria-hidden="true"
+              >
+                <path d="M6 6l12 12M18 6L6 18" />
+              </svg>
             </button>
           </div>
         ) : null}

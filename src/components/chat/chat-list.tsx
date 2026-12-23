@@ -20,6 +20,8 @@ export interface ChatListItem {
   otherName: string;
   otherGender: string | null;
   rideType: "offer" | "get" | null;
+  /** Other party owns the post (vs. started the chat). */
+  otherIsOwner: boolean;
   lastBody: string | null;
   lastHasImage: boolean;
   lastAt: string | null;
@@ -31,7 +33,7 @@ export interface ChatListItem {
 function CarIcon() {
   return (
     <svg
-      width="24"
+      width="28"
       height="20"
       viewBox="113 26 593 424"
       fill="none"
@@ -54,13 +56,16 @@ export function ChatList({
 }: {
   items: ChatListItem[];
   currentUserId: string;
-  /** Shown instead of the filtered-empty text (e.g. zero conversations
-   *  at all, or a load error) — the category tabs stay pinned above it. */
+  /** Shown instead of the empty text (e.g. zero conversations at
+   *  all, or a load error). */
   emptyState?: ReactNode;
 }) {
   const router = useRouter();
   const supabase = useMemo(() => createClient(), []);
-  const [filter, setFilter] = useState<"all" | "get" | "offer">("all");
+  // Conversations with a just-arrived message (realtime), so the
+  // blink/bright-icon state lands instantly — not just after the
+  // debounced server refresh recomputes unread counts.
+  const [liveUnreadIds, setLiveUnreadIds] = useState<Set<string>>(new Set());
 
   // Restore inbox scroll after returning from a thread (session-only).
   useEffect(() => {
@@ -93,7 +98,25 @@ export function ChatList({
       .on(
         "postgres_changes",
         { event: "INSERT", schema: "public", table: "messages" },
-        refresh,
+        (payload) => {
+          const row = payload.new as
+            | { sender_id?: string; conversation_id?: string }
+            | undefined;
+          if (
+            row?.conversation_id &&
+            row.sender_id &&
+            row.sender_id !== currentUserId
+          ) {
+            const convoId = row.conversation_id;
+            setLiveUnreadIds((prev) => {
+              if (prev.has(convoId)) return prev;
+              const next = new Set(prev);
+              next.add(convoId);
+              return next;
+            });
+          }
+          refresh();
+        },
       )
       .subscribe();
     const onFocus = () => router.refresh();
@@ -104,6 +127,23 @@ export function ChatList({
       supabase.removeChannel(channel);
     };
   }, [supabase, router, currentUserId]);
+
+  // Drop live-unread marks the server now reports as read (opened
+  // in another tab/window), so the blink falls back on its own.
+  // Render-phase adjustment (React's derived-state pattern): runs
+  // whenever the server snapshot changes, before commit.
+  const [prevItems, setPrevItems] = useState(items);
+  if (items !== prevItems) {
+    setPrevItems(items);
+    setLiveUnreadIds((prev) => {
+      const next = new Set(
+        [...prev].filter((id) =>
+          items.some((c) => c.id === id && c.unread > 0),
+        ),
+      );
+      return next.size === prev.size ? prev : next;
+    });
+  }
 
   // Last activity first.
   const sorted = useMemo(
@@ -116,85 +156,37 @@ export function ChatList({
     [items],
   );
 
-  // Unknown-type chats (ride deleted outright) live in the hail
-  // bucket only — never duplicated across both tabs.
-  const visible = sorted.filter(
-    (c) =>
-      filter === "all" ||
-      c.rideType === filter ||
-      (c.rideType === null && filter === "get"),
-  );
-  const hailCount = items.filter(
-    (c) => c.rideType === "get" || c.rideType === null,
-  ).length;
-  const carCount = items.filter((c) => c.rideType === "offer").length;
+  const visible = sorted;
 
   return (
     <>
-      <div
-        className="liquid-glass sticky top-3 z-30 mt-3 flex items-center gap-1 rounded-[20px] p-1"
-        role="group"
-        aria-label="Filter chats"
-      >
-        {(
-          [
-            {
-              id: "all",
-              count: items.length,
-              icon: <span className="text-sm font-medium">All</span>,
-            },
-            { id: "get", count: hailCount, icon: <HailPersonIcon height={18} /> },
-            { id: "offer", count: carCount, icon: <CarIcon /> },
-          ] as const
-        ).map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            onClick={() => setFilter(tab.id)}
-            aria-pressed={filter === tab.id}
-            aria-label={
-              tab.id === "all"
-                ? "All chats"
-                : tab.id === "get"
-                  ? "Need ride chats"
-                  : "Ride available chats"
-            }
-            className={`flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-[16px] text-sm font-medium transition-colors ${
-              filter === tab.id
-                ? "bg-primary text-black"
-                : "text-muted hover:bg-white/10 hover:text-content"
-            }`}
-          >
-            {tab.icon}
-            <span
-              className={`text-xs tabular-nums ${
-                filter === tab.id ? "text-black/60" : "text-faint"
-              }`}
-            >
-              {tab.count}
-            </span>
-          </button>
-        ))}
-      </div>
       {visible.length === 0 && items.length === 0 && emptyState
         ? emptyState
         : visible.length === 0 ? (
         <p className="py-8 text-center text-sm text-faint" role="status">
-          {filter === "get"
-            ? "No chats where you need a ride."
-            : filter === "offer"
-              ? "No chats where you offer a ride."
-              : "No conversations yet."}
+          No conversations yet.
         </p>
       ) : null}
     <ul className="reveal-list mt-4 flex flex-col gap-2">
       {visible.map((c) => {
         const when = c.lastAt ? (formatActiveAgo(c.lastAt) ?? formatPostedAt(c.lastAt)) : null;
+        // lastMine ⇒ I replied last, so everything before it was seen
+        // when I opened the thread to reply — never unread.
+        const isUnread =
+          !c.lastMine && (c.unread > 0 || liveUnreadIds.has(c.id));
+        // Icon shows the OTHER person's role: they want a ride (hail)
+        // when they own a 'get' post or started on an 'offer' post;
+        // otherwise they're driving (car). Flips by viewer by design.
+        const otherWantsRide = c.rideType
+          ? c.otherIsOwner
+            ? c.rideType === "get"
+            : c.rideType === "offer"
+          : true;
         return (
-          <li
-            key={c.id}
-            className="card flex min-h-11 items-center gap-0 !p-3 transition-colors hover:bg-white/5"
-          >
+          <li key={c.id}>
+            {/* One pressable surface for the WHOLE row (icon column,
+                gap, and card): touch-manipulation removes the tap
+                delay; active states land instantly (75ms). */}
             <Link
               href={`/chat/${c.id}`}
               onClick={() => {
@@ -207,35 +199,47 @@ export function ChatList({
                   // See restore effect: never block navigation on this.
                 }
               }}
-              className="flex min-w-0 flex-1 items-center justify-between gap-3"
+              className="group flex min-w-0 items-center gap-3 touch-manipulation transition-transform duration-75 ease-out active:scale-[0.99] [-webkit-tap-highlight-color:transparent]"
             >
-              <Avatar gender={c.otherGender} size={44} alt={c.otherName} />
-              <div className="min-w-0 flex-1">
-                <div className="flex items-baseline justify-between gap-2">
-                  <p className="truncate text-sm font-semibold text-content">
+              <span
+                aria-hidden="true"
+                className={`flex shrink-0 items-center self-stretch ${
+                  isUnread ? "text-content" : "text-muted"
+                }`}
+              >
+                {otherWantsRide ? (
+                  <HailPersonIcon height={20} />
+                ) : (
+                  <CarIcon />
+                )}
+              </span>
+              <span
+                className={`card flex min-h-11 min-w-0 flex-1 items-center justify-between gap-1.5 !p-3 transition-colors duration-75 group-hover:bg-white/5 group-active:bg-white/10 ${
+                  isUnread ? "unread-blink" : ""
+                }`}
+              >
+                <Avatar gender={c.otherGender} size={44} alt={c.otherName} />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-bold text-content">
                     {c.otherName}
                   </p>
-                  {when ? (
-                    <span className="shrink-0 text-[11px] text-faint">{when}</span>
+                  {c.lastBody || c.lastHasImage ? (
+                    <p className="mt-0.5 truncate text-[10.5px] text-muted">
+                      {c.lastMine ? "You: " : ""}
+                      {c.lastBody ?? "Photo"}
+                    </p>
                   ) : null}
                 </div>
-                {c.unread > 0 ? (
-                  <p className="mt-0.5 flex items-center gap-1.5 text-[13px] font-medium text-primary">
-                    <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />
-                    {c.unread === 1 ? "New Message" : "New Messages"}
-                  </p>
-                ) : null}
-              </div>
-              <div className="flex shrink-0 items-center gap-2">
-                {c.unread > 0 ? (
+                {when ? (
                   <span
-                    aria-label={`${c.unread} unread messages`}
-                    className="flex h-[20px] min-w-[20px] items-center justify-center rounded-full bg-primary px-1.5 text-[11px] font-bold leading-none text-black tabular-nums"
+                    className={`shrink-0 text-[11px] ${
+                      isUnread ? "text-content" : "text-faint"
+                    }`}
                   >
-                    {c.unread > 99 ? "99+" : c.unread}
+                    {when}
                   </span>
                 ) : null}
-              </div>
+              </span>
             </Link>
           </li>
         );

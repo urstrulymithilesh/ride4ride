@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { setRevealAgreement } from "@/app/chat/actions";
 import { RouteTimeline } from "@/components/rides/route-timeline";
+import { getRouteDistanceLabel } from "@/app/chat/actions";
 import { abbreviateStreet } from "@/lib/utils/format";
 import type { RideReveal } from "@/types";
 
@@ -64,12 +64,8 @@ function formatRevealedAddress(address: string): string {
  * they're fetched under RLS, so the UI can't reveal what the DB won't return.
  */
 export function RevealPanel({
-  conversationId,
   rideId,
   viewerId,
-  ownerId,
-  currentUserId,
-  otherName,
   subtitle,
   distance,
   initialReveal,
@@ -88,19 +84,33 @@ export function RevealPanel({
   distance?: string;
   initialReveal: { owner_agreed: boolean; viewer_agreed: boolean } | null;
   initialAddresses: Addresses | null;
+  /** Prompt-gate state (unused: no pill renders until revealed). */
+  gate?: "pending" | "locked" | null;
 }) {
   const supabase = useMemo(() => createClient(), []);
-  const iAmOwner = currentUserId === ownerId;
 
   const [ownerAgreed, setOwnerAgreed] = useState(initialReveal?.owner_agreed ?? false);
   const [viewerAgreed, setViewerAgreed] = useState(initialReveal?.viewer_agreed ?? false);
   const [addresses, setAddresses] = useState<Addresses | null>(initialAddresses);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
   const revealed = ownerAgreed && viewerAgreed;
-  const myAgreed = iAmOwner ? ownerAgreed : viewerAgreed;
-  const theirAgreed = iAmOwner ? viewerAgreed : ownerAgreed;
+
+  // Distance fallback for rides with no stored distance_meters: the
+  // page couldn't read coordinates pre-reveal (a live flip loads with
+  // no label), so once revealed ask the server (RLS-gated) once.
+  const [distanceLabel, setDistanceLabel] = useState<string | undefined>(distance);
+  const distanceAskedRef = useRef(false);
+  useEffect(() => {
+    if (!revealed || distanceLabel || distanceAskedRef.current) return;
+    distanceAskedRef.current = true;
+    let active = true;
+    void getRouteDistanceLabel(rideId).then((label) => {
+      if (active && label) setDistanceLabel(label);
+    });
+    return () => {
+      active = false;
+    };
+  }, [revealed, distanceLabel, rideId]);
 
   function applyReveal(r: Pick<RideReveal, "owner_agreed" | "viewer_agreed">) {
     setOwnerAgreed(r.owner_agreed);
@@ -125,6 +135,29 @@ export function RevealPanel({
     };
   }, [revealed, addresses, supabase, rideId]);
 
+  // Poll fallback: realtime UPDATE delivery for this table has
+  // proven unreliable in the wild, so re-read the flags every 2s —
+  // reveal/vanish land within ~2s worst case, instantly when the
+  // realtime event does arrive.
+  useEffect(() => {
+    let cancelled = false;
+    const poll = async () => {
+      const { data } = await supabase
+        .from("ride_reveals")
+        .select("owner_agreed, viewer_agreed")
+        .eq("ride_id", rideId)
+        .eq("viewer_id", viewerId)
+        .maybeSingle<{ owner_agreed: boolean; viewer_agreed: boolean }>();
+      if (!cancelled && data) applyReveal(data);
+    };
+    void poll();
+    const id = setInterval(() => void poll(), 2000);
+    return () => {
+      cancelled = true;
+      clearInterval(id);
+    };
+  }, [supabase, rideId, viewerId]);
+
   // Live handshake updates from the other party.
   useEffect(() => {
     const channel = supabase
@@ -132,14 +165,18 @@ export function RevealPanel({
       .on(
         "postgres_changes",
         {
+          // No server-side filter: filtered UPDATE/DELETE delivery
+          // needs REPLICA IDENTITY FULL (migration 0060); filtering
+          // in-handler works regardless. RLS limits rows to ours.
           event: "*",
           schema: "public",
           table: "ride_reveals",
-          filter: `ride_id=eq.${rideId}`,
         },
         (payload) => {
           const row = payload.new as RideReveal | undefined;
-          if (row && row.viewer_id === viewerId) applyReveal(row);
+          if (row && row.ride_id === rideId && row.viewer_id === viewerId) {
+            applyReveal(row);
+          }
         },
       )
       .subscribe();
@@ -148,24 +185,18 @@ export function RevealPanel({
     };
   }, [supabase, rideId, viewerId]);
 
-  async function setAgreement(agree: boolean) {
-    setBusy(true);
-    setError(null);
-    const res = await setRevealAgreement(conversationId, agree);
-    if (res.error) setError(res.error);
-    else if (res.reveal) applyReveal(res.reveal);
-    setBusy(false);
-  }
-
   // ----- Revealed -----
   if (revealed) {
     return (
-      <div className="liquid-glass mb-4 rounded-2xl p-2">
+      <div className="reveal liquid-glass mx-auto mb-4 w-fit max-w-full rounded-2xl px-4 py-2">
+        {subtitle ? (
+          <p className="mb-2 text-left text-[14px] font-bold text-content">{subtitle}</p>
+        ) : null}
         {addresses ? (
           <div className="flex items-center gap-2.5">
-            {distance ? (
+            {distanceLabel ? (
               <span className="shrink-0 whitespace-nowrap text-[11px] leading-tight text-content">
-                {distance}
+                {distanceLabel}
               </span>
             ) : null}
             <RouteTimeline
@@ -178,71 +209,11 @@ export function RevealPanel({
         ) : (
           <p className="text-sm text-muted">Loading addresses…</p>
         )}
-        {subtitle ? (
-          <p className="mt-2 text-center text-[11px] font-bold text-content">{subtitle}</p>
-        ) : null}
       </div>
     );
   }
 
-  // ----- Not yet revealed -----
-  return (
-    <div className="liquid-glass mb-4 rounded-2xl p-4">
-      <div className="flex items-center gap-2">
-        <p className="text-sm font-semibold text-content">
-          Addresses hidden until both agree
-        </p>
-      </div>
-
-      <p className="mt-1 text-sm text-muted">
-        {theirAgreed
-          ? `${otherName} agreed to reveal addresses. Confirm to share both exact addresses.`
-          : myAgreed
-            ? `Waiting for ${otherName} to confirm.`
-            : "When you both agree, the full pickup and drop-off addresses become visible to the two of you only."}
-      </p>
-
-      <div className="mt-3 rounded-xl border border-hairline bg-app p-3 text-xs text-muted">
-        <p className="font-medium text-content">Before you share addresses, stay safe:</p>
-        <ul className="mt-1 list-disc space-y-0.5 pl-4">
-          <li>Meet in a public place first — don&apos;t go straight to a home.</li>
-          <li>Tell a friend your plans and who you&apos;re meeting.</li>
-          <li>Only reveal once you&apos;re comfortable proceeding.</li>
-          <li>Report anything that feels off — you can block this person anytime.</li>
-        </ul>
-      </div>
-
-      {error ? (
-        <p className="mt-2 text-xs text-danger" role="alert">
-          {error}
-        </p>
-      ) : null}
-
-      <div className="mt-3 flex gap-2">
-        {!myAgreed ? (
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => setAgreement(true)}
-            className="btn btn-success w-full"
-          >
-            {theirAgreed
-              ? "Confirm & reveal"
-              : iAmOwner
-                ? "Agree to share my addresses"
-                : "Request to reveal addresses"}
-          </button>
-        ) : (
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => setAgreement(false)}
-            className="btn btn-secondary w-full"
-          >
-            Cancel my request
-          </button>
-        )}
-      </div>
-    </div>
-  );
+  // Not revealed: render nothing. The route pill appears silently
+  // when the owner's prompt triggers auto-reveal (realtime flip).
+  return null;
 }

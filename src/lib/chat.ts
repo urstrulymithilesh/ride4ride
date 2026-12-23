@@ -7,6 +7,21 @@ export const CHAT_BUCKET = "chat-images";
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024; // 5 MB (matches bucket limit)
 export const MAX_MESSAGE_LENGTH = 2000;
 
+/** Prompt-gate copy for 'get' rides: the starter's opening question and
+ *  the owner's two canned responses. Exact-match strings — the server
+ *  gate in sendMessage and the thread UI both key off these. */
+export const PROMPT_QUESTION = "Do you still need ride?";
+export const PROMPT_YES = "Yes, I do.";
+export const PROMPT_NO = "No, I found my ride. Thank you!";
+
+/** Offer-ride prompt flow: the owner's response prompt (sending it
+ *  auto-reveals + unlocks). */
+export const PROMPT_OFFER_OWNER = "Are you still available?";
+
+/** Closing acknowledgement the starter can send once after the owner
+ *  answers "No, I found my ride…" on a 'get' ride. */
+export const PROMPT_CLOSING = "Okay, let me know if anything changes.";
+
 /** Images only — no video/audio/other. Mirrors the bucket's allowed_mime_types. */
 export const ALLOWED_IMAGE_MIME = [
   "image/png",

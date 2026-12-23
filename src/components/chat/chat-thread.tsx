@@ -1,14 +1,19 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { sendMessage } from "@/app/chat/actions";
+import { revokeAutoReveal, sendMessage } from "@/app/chat/actions";
 import {
   CHAT_BUCKET,
   extForMime,
   validateImageFile,
   MAX_MESSAGE_LENGTH,
+  PROMPT_CLOSING,
+  PROMPT_NO,
+  PROMPT_OFFER_OWNER,
+  PROMPT_YES,
 } from "@/lib/chat";
 import { ChatImage } from "@/components/chat/chat-image";
 import { liquidPressMove } from "@/lib/liquid-press";
@@ -82,6 +87,8 @@ export function ChatThread({
   initialPeerReadAt = null,
   initialDraft = "",
   topContent,
+  rideType = null,
+  viewerIsOwner = false,
 }: {
   conversationId: string;
   currentUserId: string;
@@ -103,17 +110,23 @@ export function ChatThread({
   initialDraft?: string;
   /** Safety/reveal panels rendered at the top of the scroll area. */
   topContent?: ReactNode;
+  /** Ride kind; the prompt gate applies to 'get' rides only. */
+  rideType?: "get" | "offer" | null;
+  /** Viewer is the ride owner (user0); the other party started the chat. */
+  viewerIsOwner?: boolean;
 }) {
   const supabase = useMemo(() => createClient(), []);
+  const router = useRouter();
   const [messages, setMessages] = useState<Message[]>(initialMessages);
   const [text, setText] = useState(initialDraft);
   const [files, setFiles] = useState<File[]>([]);
   const [sending, setSending] = useState(false);
+  /** Optimistic temp message ids awaiting server ack (rendered dimmed). */
+  const [pendingIds, setPendingIds] = useState<Set<string>>(new Set());
+  /** Temp optimistic messages by id, for realtime-echo dedupe. */
+  const pendingTempsRef = useRef<Map<string, Message>>(new Map());
   const [error, setError] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [editText, setEditText] = useState("");
-  const [savingEdit, setSavingEdit] = useState(false);
   const [peerReadAt, setPeerReadAt] = useState<string | null>(initialPeerReadAt);
   const [peerTyping, setPeerTyping] = useState(false);
   const [hasOlder, setHasOlder] = useState(initialHasOlder);
@@ -186,7 +199,65 @@ export function ChatThread({
     return () => ro.disconnect();
   }, []);
 
+  // Shrink each text bubble to its longest *wrapped* line (the way
+  // iMessage/Instagram size bubbles): measure line rects at natural
+  // width, then set the wrapper to longest line + bubble padding
+  // (12px×2) + border (1px×2). Resetting width first keeps the
+  // measurement stable across resizes. Text bubbles only.
+  useEffect(() => {
+    const measure = () => {
+      const root = scrollRef.current;
+      if (!root) return;
+      const contents = root.querySelectorAll<HTMLElement>(
+        "[data-bubble-content]",
+      );
+      const pairs: { wrap: HTMLElement; content: HTMLElement }[] = [];
+      contents.forEach((content) => {
+        const wrap = content.closest<HTMLElement>("[data-bubble-wrap]");
+        if (!wrap) return;
+        wrap.style.width = "";
+        pairs.push({ wrap, content });
+      });
+      for (const { wrap, content } of pairs) {
+        let maxW = 0;
+        // Measure only real bubble text — not the hidden timestamp
+        // span, whose width was inflating short bubbles.
+        const walker = document.createTreeWalker(
+          content,
+          NodeFilter.SHOW_TEXT,
+          {
+            acceptNode: (node: Node) =>
+              node.parentElement?.closest("[data-bubble-timestamp]")
+                ? NodeFilter.FILTER_REJECT
+                : NodeFilter.FILTER_ACCEPT,
+          },
+        );
+        let textNode: Node | null;
+        while ((textNode = walker.nextNode())) {
+          const range = document.createRange();
+          range.selectNodeContents(textNode);
+          for (const rect of range.getClientRects()) {
+            if (rect.width > maxW) maxW = rect.width;
+          }
+        }
+        if (maxW > 0) wrap.style.width = `${Math.ceil(maxW) + 26}px`;
+      }
+    };
+    const raf = requestAnimationFrame(measure);
+    void document.fonts?.ready.then(() => measure());
+    const onResize = () => requestAnimationFrame(measure);
+    window.addEventListener("resize", onResize);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("resize", onResize);
+    };
+  }, [messages]);
+
   const stickRef = useRef(true);
+  /** Composer focused: list defaults to the end (unless scrolled away). */
+  const composerFocusedRef = useRef(false);
+  /** User deliberately scrolled away while focused — don't yank back. */
+  const userScrolledAwayRef = useRef(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const typingChannelRef =
@@ -337,7 +408,37 @@ export function ChatThread({
           table: "messages",
           filter: `conversation_id=eq.${conversationId}`,
         },
-        (payload) => addMessage(payload.new as Message),
+        (payload) => {
+          const incoming = payload.new as Message;
+          // Own-message echo: swap the matching optimistic temp now
+          // instead of showing both until the send ack returns.
+          if (incoming.sender_id === currentUserId) {
+            for (const [tempId, temp] of pendingTempsRef.current) {
+              const bodyMatch = (temp.body ?? "") === (incoming.body ?? "");
+              const imageMatch =
+                Boolean(temp.image_url) === Boolean(incoming.image_url);
+              if (bodyMatch && imageMatch) {
+                pendingTempsRef.current.delete(tempId);
+                if (temp.image_url?.startsWith("blob:")) {
+                  URL.revokeObjectURL(temp.image_url);
+                }
+                setPendingIds((prev) => {
+                  const next = new Set(prev);
+                  next.delete(tempId);
+                  return next;
+                });
+                setMessages((prev) => {
+                  if (prev.some((m) => m.id === incoming.id)) {
+                    return prev.filter((m) => m.id !== tempId);
+                  }
+                  return prev.map((m) => (m.id === tempId ? incoming : m));
+                });
+                return;
+              }
+            }
+          }
+          addMessage(incoming);
+        },
       )
       .on(
         "postgres_changes",
@@ -372,7 +473,7 @@ export function ChatThread({
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [supabase, conversationId, addMessage, removeMessage]);
+  }, [supabase, conversationId, addMessage, removeMessage, currentUserId]);
 
   // Reactions live (0053: one per user per message, so INSERT and
   // emoji-switch UPDATE both merge by replacing that user's row).
@@ -523,13 +624,17 @@ export function ChatThread({
       .find((m) => m.sender_id !== currentUserId);
     if (!lastIncoming || markedReadRef.current === lastIncoming.id) return;
     markedReadRef.current = lastIncoming.id;
+    // Mark with the message's own server timestamp, NOT the phone
+    // clock: unread compares DB created_at values, and a lagging
+    // device clock would land the mark before the message, leaving
+    // the row forever "unread" after a reply.
     void supabase
       .from("conversation_reads")
       .upsert(
         {
           conversation_id: conversationId,
           user_id: currentUserId,
-          last_read_at: new Date().toISOString(),
+          last_read_at: lastIncoming.created_at,
         },
         { onConflict: "conversation_id,user_id" },
       );
@@ -544,8 +649,18 @@ export function ChatThread({
     if (!vv) return;
     const onResize = () => {
       const el = scrollRef.current;
-      if (el && stickRef.current && !revealDragRef.current) {
-        el.scrollTop = el.scrollHeight;
+      if (
+        el &&
+        (stickRef.current || composerFocusedRef.current) &&
+        !userScrolledAwayRef.current &&
+        !revealDragRef.current
+      ) {
+        // overlays-content: the keyboard shrinks the *visual*
+        // viewport, not the layout one — stick the content bottom
+        // to the visual bottom, not just to max scrollTop.
+        const rect = el.getBoundingClientRect();
+        const visibleH = Math.max(0, vv.height - rect.top);
+        el.scrollTop = Math.max(0, el.scrollHeight - visibleH);
       }
     };
     vv.addEventListener("resize", onResize);
@@ -559,6 +674,18 @@ export function ChatThread({
     stickRef.current = nearBottom;
     setScrolledUp(!nearBottom);
     if (nearBottom) setUnreadBelow(0);
+  }
+
+  function scrollToBottomSmooth() {
+    const el = scrollRef.current;
+    if (!el) return;
+    const reduced = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+    el.scrollTo({
+      top: el.scrollHeight,
+      behavior: reduced ? "auto" : "smooth",
+    });
   }
 
   function handleScroll() {
@@ -588,6 +715,50 @@ export function ChatThread({
       behavior: reduced ? "auto" : "smooth",
     });
   }, [messages.length]);
+
+  // Opening/refreshing ALWAYS lands at the bottom. The first-paint
+  // jump above runs once, but late layout keeps moving the goalposts
+  // afterward: images loading, the header/composer padding measuring
+  // in, and the browser restoring the scroller's old scrollTop on
+  // reload. Until the user actually interacts, snap back to the
+  // bottom on every content resize (and for a short settle window
+  // regardless of stick state, which a restoration jump flips).
+  // After that, follow stickRef as usual.
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    let interacted = false;
+    const settleUntil = performance.now() + 2500;
+    const markInteracted = () => {
+      interacted = true;
+    };
+    const snap = () => {
+      if (interacted) return;
+      if (!stickRef.current && performance.now() > settleUntil) return;
+      el.scrollTop = el.scrollHeight;
+    };
+    el.addEventListener("pointerdown", markInteracted);
+    el.addEventListener("wheel", markInteracted, { passive: true });
+    const ro = new ResizeObserver(snap);
+    ro.observe(el);
+    if (el.firstElementChild) ro.observe(el.firstElementChild);
+    // Settle loop: covers transitions (padding animations) that
+    // change scrollHeight without a single resize event we can trust.
+    let raf = 0;
+    const loop = () => {
+      snap();
+      if (!interacted && performance.now() < settleUntil) {
+        raf = requestAnimationFrame(loop);
+      }
+    };
+    raf = requestAnimationFrame(loop);
+    return () => {
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+      el.removeEventListener("pointerdown", markInteracted);
+      el.removeEventListener("wheel", markInteracted);
+    };
+  }, []);
 
   // Momentum scrolling for the manual drag scroller: on release the
   // list keeps the finger's velocity, decaying with friction, and
@@ -725,46 +896,32 @@ export function ChatThread({
 
   async function copyMessage(m: Message) {
     if (!m.body) return;
+    let copied = false;
     try {
       await navigator.clipboard.writeText(m.body);
+      copied = true;
+    } catch {
+      // clipboard API needs a secure context (unavailable on plain
+      // http dev URLs) — fall back to the legacy execCommand path.
+      const ta = document.createElement("textarea");
+      ta.value = m.body;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        copied = document.execCommand("copy");
+      } catch {
+        copied = false;
+      }
+      ta.remove();
+    }
+    if (copied) {
       setCopiedId(m.id);
       setTimeout(() => setCopiedId((prev) => (prev === m.id ? null : prev)), 1500);
-    } catch {
+    } else {
       setError("Couldn't copy that message.");
     }
-  }
-
-  function startEdit(m: Message) {
-    setEditingId(m.id);
-    setEditText(m.body ?? "");
-    setError(null);
-  }
-
-  async function saveEdit(id: string) {
-    const next = editText.trim();
-    if (!next) {
-      setError("Edited message can't be empty.");
-      return;
-    }
-    if (next.length > MAX_MESSAGE_LENGTH) {
-      setError(`Message must be ${MAX_MESSAGE_LENGTH} characters or fewer.`);
-      return;
-    }
-    setSavingEdit(true);
-    setError(null);
-    const { data, error: editError } = await supabase
-      .from("messages")
-      .update({ body: next })
-      .eq("id", id)
-      .select("id, conversation_id, sender_id, body, image_url, reply_to_id, edited_at, created_at, auto_delete_at")
-      .single<Message>();
-    setSavingEdit(false);
-    if (editError || !data) {
-      setError("Couldn't save that edit. Please try again.");
-      return;
-    }
-    setMessages((prev) => prev.map((x) => (x.id === data.id ? data : x)));
-    setEditingId(null);
   }
 
   async function toggleReaction(messageId: string, emoji: string) {
@@ -818,11 +975,17 @@ export function ChatThread({
 
   async function handleDelete(id: string) {
     setDeletingId(id);
+    const target = messages.find((m) => m.id === id);
     const { error: delError } = await supabase.from("messages").delete().eq("id", id);
     if (delError) {
       setError("Couldn't delete that message. Please try again.");
     } else {
       removeMessage(id);
+      // Unsending the reveal prompt also revokes the reveal: route
+      // pill + phone line vanish and the composer re-gates.
+      if (target?.body === PROMPT_YES || target?.body === PROMPT_OFFER_OWNER) {
+        void revokeAutoReveal(conversationId);
+      }
     }
     setDeletingId(null);
   }
@@ -848,21 +1011,88 @@ export function ChatThread({
     if (files.length <= 1 && fileInputRef.current) fileInputRef.current.value = "";
   }
 
-  async function handleSend(e: React.FormEvent) {
-    e.preventDefault();
+  async function handleSend(e?: React.FormEvent, bodyOverride?: string) {
+    e?.preventDefault();
     setError(null);
-    const body = text.trim();
+    const body = (bodyOverride ?? text).trim();
     if (!body && files.length === 0) return;
     setSending(true);
     stickRef.current = true;
     setUnreadBelow(0);
+
+    // Optimistic temps: bubbles appear instantly, then reconcile
+    // with the server rows on ack (rollback + restore on failure).
+    const attached = files;
+    const replyObj = replyTo;
+    const replyId = replyTo?.id ?? null;
+    const nowIso = new Date().toISOString();
+    const makeTemp = (
+      tempBody: string | null,
+      imageUrl: string | null,
+      tempReplyId: string | null,
+    ): Message => ({
+      id: `temp-${crypto.randomUUID()}`,
+      conversation_id: conversationId,
+      sender_id: currentUserId,
+      body: tempBody,
+      image_url: imageUrl,
+      reply_to_id: tempReplyId,
+      edited_at: null,
+      created_at: nowIso,
+      auto_delete_at: nowIso,
+    });
+    const temps: Message[] =
+      attached.length > 0
+        ? attached.map((f, i) =>
+            makeTemp(i === 0 ? body || null : null, URL.createObjectURL(f), i === 0 ? replyId : null),
+          )
+        : [makeTemp(body || null, null, replyId)];
+    temps.forEach((t) => {
+      addMessage(t);
+      pendingTempsRef.current.set(t.id, t);
+    });
+    setPendingIds((prev) => new Set([...prev, ...temps.map((t) => t.id)]));
+    setText("");
+    setFiles([]);
+    setReplyTo(null);
+    if (fileInputRef.current) fileInputRef.current.value = "";
+    broadcastTyping(false, true);
+
+    const settleTemp = (tempId: string, real?: Message) => {
+      pendingTempsRef.current.delete(tempId);
+      setMessages((prev) => {
+        if (real) {
+          if (prev.some((m) => m.id === real.id)) {
+            return prev.filter((m) => m.id !== tempId);
+          }
+          return prev.map((m) => (m.id === tempId ? real : m));
+        }
+        return prev.filter((m) => m.id !== tempId);
+      });
+      setPendingIds((prev) => {
+        const next = new Set(prev);
+        next.delete(tempId);
+        return next;
+      });
+      const temp = temps.find((t) => t.id === tempId);
+      if (temp?.image_url?.startsWith("blob:")) {
+        URL.revokeObjectURL(temp.image_url);
+      }
+    };
+    const rollback = (fromIndex: number) => {
+      temps.slice(fromIndex).forEach((t) => settleTemp(t.id));
+      setText(body);
+      setFiles(attached);
+      if (replyObj) setReplyTo(replyObj);
+    };
+
     const uploadedPaths: string[] = [];
 
     try {
       // Upload every attachment first (Storage enforces type/size
       // server-side too), then send: body rides the first image, the
       // rest go image-only — one message row per image.
-      for (const f of files) {
+      for (const f of attached) {
         const ext = extForMime(f.type);
         const path = `${conversationId}/${crypto.randomUUID()}.${ext}`;
         const { error: upErr } = await supabase.storage
@@ -874,6 +1104,7 @@ export function ChatThread({
           if (uploadedPaths.length > 0) {
             void supabase.storage.from(CHAT_BUCKET).remove(uploadedPaths);
           }
+          rollback(0);
           return;
         }
         uploadedPaths.push(path);
@@ -888,11 +1119,12 @@ export function ChatThread({
           ? uploadedPaths.map((imagePath, i) => ({
               body: i === 0 ? body : "",
               imagePath,
-              replyToId: i === 0 ? (replyTo?.id ?? null) : null,
+              replyToId: i === 0 ? replyId : null,
             }))
-          : [{ body, imagePath: null, replyToId: replyTo?.id ?? null }];
+          : [{ body, imagePath: null, replyToId: replyId }];
 
-      for (const s of sends) {
+      for (let i = 0; i < sends.length; i++) {
+        const s = sends[i];
         const res = await sendMessage({
           conversationId,
           body: s.body,
@@ -900,17 +1132,12 @@ export function ChatThread({
           replyToId: s.replyToId,
         });
         if (res.error) {
+          rollback(i);
           setError(res.error);
           return;
         }
-        if (res.message) addMessage(res.message);
+        settleTemp(temps[i].id, res.message);
       }
-
-      broadcastTyping(false, true);
-      setText("");
-      setFiles([]);
-      setReplyTo(null);
-      if (fileInputRef.current) fileInputRef.current.value = "";
     } finally {
       setSending(false);
     }
@@ -919,15 +1146,71 @@ export function ChatThread({
   let lastDay = "";
   const byId = useMemo(() => new Map(messages.map((m) => [m.id, m])), [messages]);
   const lastMineId = [...messages].reverse().find((m) => m.sender_id === currentUserId)?.id;
+  const lastMessageId = messages[messages.length - 1]?.id;
   // First incoming message past my pre-visit read mark (null = none read
-  // yet, so the divider sits before the first incoming message).
-  const firstUnreadId = messages.find(
+  // yet, so the divider sits before the first incoming message). Once
+  // I've replied after it, the caught-up boundary no longer applies —
+  // hide the divider instead of leaving it up for the whole visit with
+  // my own reply sitting below it.
+  const firstUnreadIdx = messages.findIndex(
     (m) =>
       m.sender_id !== currentUserId &&
       (!initialSelfReadAt || m.created_at > initialSelfReadAt),
-  )?.id;
+  );
+  const firstUnreadId =
+    firstUnreadIdx >= 0 &&
+    !messages
+      .slice(firstUnreadIdx + 1)
+      .some((m) => m.sender_id === currentUserId)
+      ? messages[firstUnreadIdx].id
+      : undefined;
   const visibleMessages = messages;
   const effectiveReveal = revealAll;
+
+  // Prompt gate ('get' rides): the starter messages first; until the
+  // owner answers with a Yes/No prompt both composers are greyed out.
+  // "Yes" unlocks + auto-reveals (server-side in sendMessage); "No"
+  // locks the conversation permanently. Derived live from messages.
+  const gateOwnerId = viewerIsOwner ? currentUserId : otherUserId;
+  const gateStarterId = viewerIsOwner ? otherUserId : currentUserId;
+  const gateOwnerMsgs =
+    rideType === "get"
+      ? messages.filter((m) => m.sender_id === gateOwnerId)
+      : [];
+  const lastOwnerPrompt =
+    rideType === "get"
+      ? [...gateOwnerMsgs]
+          .reverse()
+          .find((m) => m.body === PROMPT_NO || m.body === PROMPT_OFFER_OWNER)
+      : undefined;
+  const gateLocked = rideType === "get" && lastOwnerPrompt?.body === PROMPT_NO;
+  const gatePending =
+    rideType === "get" &&
+    !gateLocked &&
+    gateOwnerMsgs.length === 0 &&
+    messages.some((m) => m.sender_id === gateStarterId);
+  // Offer prompt gate: pending until the owner sends their prompt.
+  // The starter's canned prompt can be sent while pending; the
+  // owner's prompt (once the starter has messaged) auto-reveals.
+  const offerOwnerMsgs =
+    rideType === "offer"
+      ? messages.filter((m) => m.sender_id === gateOwnerId)
+      : [];
+  const offerPending = rideType === "offer" && offerOwnerMsgs.length === 0;
+  const starterSentAny = messages.some(
+    (m) => m.sender_id === gateStarterId,
+  );
+  const composerDisabled = gatePending || gateLocked || offerPending;
+  const starterSentClosing = messages.some(
+    (m) => m.sender_id === gateStarterId && m.body === PROMPT_CLOSING,
+  );
+  // While gated, the greyed composer is replaced by a liquid-glass
+  // prompt panel (below); it renders only when it has content.
+  const showPromptPanel =
+    (gatePending && viewerIsOwner) ||
+    (offerPending && viewerIsOwner && starterSentAny) ||
+    (gateLocked && !viewerIsOwner && !starterSentClosing) ||
+    (gateLocked && viewerIsOwner && starterSentClosing);
 
   return (
     <div className="reveal flex min-h-0 flex-1 flex-col">
@@ -938,6 +1221,10 @@ export function ChatThread({
         <div
           ref={scrollRef}
           onScroll={handleScroll}
+          onWheel={(e) => {
+            if (e.deltaY < 0) userScrolledAwayRef.current = true;
+            else if (e.deltaY > 0) userScrolledAwayRef.current = false;
+          }}
           onPointerDown={(e) => {
             if ((e.target as HTMLElement).closest("button, a, textarea, input")) return;
             cancelScrollAnim();
@@ -994,6 +1281,13 @@ export function ChatThread({
                 const applied = next - pos;
                 s.vel = s.vel * 0.7 + (applied / dtMs) * 0.3;
                 s.scrolled = true;
+                // Deliberate drag away from the end while focused:
+                // remember it so keyboard resizes don't yank back.
+                if (composerFocusedRef.current) {
+                  const nearB =
+                    el.scrollHeight - next - el.clientHeight < 24;
+                  userScrolledAwayRef.current = !nearB;
+                }
                 scrollTargetRef.current = next;
                 if (scrollReducedRef.current) {
                   el.scrollTop = next;
@@ -1042,6 +1336,9 @@ export function ChatThread({
           }}
           style={{
             touchAction: "none",
+            // Pad-top animates so the route pill's silent appearance
+            // glides the list down instead of jumping it.
+            transition: "padding-top 0.35s ease",
             paddingTop: pinnedPad || undefined,
             scrollPaddingTop: pinnedPad || undefined,
             paddingBottom: composerPad || undefined,
@@ -1055,7 +1352,7 @@ export function ChatThread({
           className="no-scrollbar min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain bg-app"
         >
           <div className="px-5">{topContent}</div>
-          <div className="space-y-1.5 px-[4px] py-4" aria-live="polite">
+          <div className="px-[4px] py-4" aria-live="polite">
         {hasOlder && messages.length > 0 ? (
           <div className="flex justify-center">
             <button
@@ -1073,8 +1370,16 @@ export function ChatThread({
             No messages yet. Say hello.
           </p>
         ) : (
-          visibleMessages.map((m) => {
+          visibleMessages.map((m, idx) => {
             const mine = m.sender_id === currentUserId;
+            // 4px between consecutive bubbles from the same sender,
+            // 16px where the sender changes.
+            const gapBefore =
+              idx === 0
+                ? undefined
+                : visibleMessages[idx - 1].sender_id !== m.sender_id
+                  ? 16
+                  : 4;
             const quoted = m.reply_to_id ? byId.get(m.reply_to_id) : undefined;
             const thumbsUp = reactions.filter(
               (r) => r.message_id === m.id && r.emoji === "👍",
@@ -1093,7 +1398,7 @@ export function ChatThread({
               <div
                 key={m.id}
                 id={`msg-${m.id}`}
-                style={{ containerType: "inline-size" }}
+                style={{ containerType: "inline-size", marginTop: gapBefore }}
                 className={`relative scroll-mt-24 rounded-2xl ${
                   menuForId === m.id ? "z-30" : "z-0"
                 }`}
@@ -1112,6 +1417,7 @@ export function ChatThread({
                 ) : null}
                 <div className={`relative flex flex-col ${mine ? "items-end" : "items-start"}`}>
                   <div
+                    data-bubble-wrap=""
                     className={`relative flex w-fit max-w-[80%] flex-col items-end ${
                       revealAll === 0 && swipe?.id !== m.id
                         ? "transition-transform duration-200"
@@ -1137,7 +1443,7 @@ export function ChatThread({
                     }}
                     onPointerDown={(e) => {
                       if ((e.target as HTMLElement).closest("button, a, textarea, input")) return;
-                      if (editingId === m.id) return;
+                      if (pendingIds.has(m.id)) return;
                       if (menuForId && menuForId !== m.id) setMenuForId(null);
                       swipeStartRef.current = { id: m.id, x: e.clientX, y: e.clientY };
                       // Long-press (~450ms still) opens the options menu.
@@ -1146,9 +1452,13 @@ export function ChatThread({
                       // it inside the timer would dereference null.
                       const bubbleRect = e.currentTarget.getBoundingClientRect();
                       const scrollerRect = scrollRef.current?.getBoundingClientRect();
+                      // The scroller runs *behind* the floating
+                      // composer, so flip against the composer's top
+                      // edge instead of the scroller's bottom.
                       const flipsUp =
                         bubbleRect.bottom + 170 >
-                        (scrollerRect?.bottom ?? window.innerHeight);
+                        (scrollerRect?.bottom ?? window.innerHeight) -
+                          composerPad;
                       if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
                       longPressTimerRef.current = setTimeout(() => {
                         longPressTimerRef.current = null;
@@ -1242,12 +1552,12 @@ export function ChatThread({
                     }}
                     className={`relative w-full select-none rounded-2xl border border-hairline bg-white/10 px-3 py-2 text-sm text-content focus-visible:ring-2 focus-visible:ring-primary ${
                       mine ? "rounded-tr-none" : "rounded-tl-none"
-                    }`}
+                    } ${pendingIds.has(m.id) ? "opacity-60" : ""}`}
                   >
                     {menuForId === m.id ? (
                           <div
                             data-message-menu
-                            className={`card absolute right-1 z-30 flex w-44 flex-col !p-1.5 shadow-xl ${
+                            className={`liquid-glass absolute right-1 z-30 flex w-44 flex-col rounded-[20px] p-1.5 ${
                               menuFlipped ? "bottom-full mb-1" : "top-9"
                             }`}
                             role="menu"
@@ -1266,19 +1576,6 @@ export function ChatThread({
                                 {copiedId === m.id ? "Copied" : "Copy"}
                               </button>
                             ) : null}
-                            {mine && m.body ? (
-                              <button
-                                type="button"
-                                role="menuitem"
-                                onClick={() => {
-                                  setMenuForId(null);
-                                  startEdit(m);
-                                }}
-                                className="flex min-h-11 items-center rounded-lg px-3 text-left text-sm text-content hover:bg-white/10"
-                              >
-                                Edit
-                              </button>
-                            ) : null}
                             {mine ? (
                               <button
                                 type="button"
@@ -1290,7 +1587,7 @@ export function ChatThread({
                                 }}
                                 className="flex min-h-11 items-center rounded-lg px-3 text-left text-sm font-medium text-danger hover:bg-white/10 disabled:opacity-50"
                               >
-                                {deletingId === m.id ? "Deleting…" : "Delete"}
+                                {deletingId === m.id ? "Unsending…" : "Unsend"}
                               </button>
                             ) : null}
                           </div>
@@ -1301,13 +1598,19 @@ export function ChatThread({
                         of Seen/reaction. Horizontally its right edge
                         aligns to the row's right edge (one column for
                         both sides): sent bubbles are right-aligned, so
-                        compensating their -96px slide lands the right
+                        compensating their -60px slide lands the right
                         edge on the row edge; incoming bubbles are
                         left-aligned, so 100cqw (row width) does it. */}
-                    <div className="relative">
+                    <div
+                      className="relative"
+                      data-bubble-content={
+                        m.body && !m.image_url ? "" : undefined
+                      }
+                    >
                     {mine ? (
                       <span
                         aria-hidden="true"
+                        data-bubble-timestamp=""
                         className="pointer-events-none absolute left-full top-1/2 flex whitespace-nowrap text-[11px] text-muted"
                         style={{
                           opacity: Math.max(
@@ -1322,6 +1625,7 @@ export function ChatThread({
                     ) : (
                       <span
                         aria-hidden="true"
+                        data-bubble-timestamp=""
                         className="pointer-events-none absolute left-0 top-1/2 flex whitespace-nowrap text-[11px] text-muted"
                         style={{
                           opacity: Math.max(
@@ -1352,47 +1656,19 @@ export function ChatThread({
                     ) : null}
                     {m.image_url ? (
                       <div className={m.body ? "mb-2" : ""}>
-                        <ChatImage path={m.image_url} />
+                        {pendingIds.has(m.id) && m.image_url.startsWith("blob:") ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={m.image_url}
+                            alt="Shared image"
+                            className="h-auto w-full max-w-[240px] rounded-xl"
+                          />
+                        ) : (
+                          <ChatImage path={m.image_url} />
+                        )}
                       </div>
                     ) : null}
-                    {editingId === m.id ? (
-                      <div className="flex flex-col gap-2">
-                        <textarea
-                          value={editText}
-                          onChange={(e) => setEditText(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter" && !e.shiftKey) {
-                              e.preventDefault();
-                              void saveEdit(m.id);
-                            }
-                            if (e.key === "Escape") setEditingId(null);
-                          }}
-                          rows={3}
-                          maxLength={MAX_MESSAGE_LENGTH}
-                          autoFocus
-                          aria-label="Edit message"
-                          className="input w-full resize-none py-2"
-                        />
-                        <div className="flex gap-2">
-                          <button
-                            type="button"
-                            disabled={savingEdit || !editText.trim()}
-                            onClick={() => saveEdit(m.id)}
-                            className="btn btn-primary min-h-11 px-3 disabled:opacity-50"
-                          >
-                            {savingEdit ? "Saving…" : "Save"}
-                          </button>
-                          <button
-                            type="button"
-                            disabled={savingEdit}
-                            onClick={() => setEditingId(null)}
-                            className="btn btn-ghost min-h-11 px-3"
-                          >
-                            Cancel
-                          </button>
-                        </div>
-                      </div>
-                    ) : m.body ? (
+                    {m.body ? (
                       <p className="wrap-anywhere whitespace-pre-wrap">
                         {renderBody(m.body, mine)}
                       </p>
@@ -1418,7 +1694,11 @@ export function ChatThread({
                       </div>
                     ) : null}
                   </div>
-                  {mine && m.id === lastMineId && peerReadAt && peerReadAt >= m.created_at ? (
+                  {mine &&
+                  m.id === lastMineId &&
+                  m.id === lastMessageId &&
+                  peerReadAt &&
+                  peerReadAt >= m.created_at ? (
                     <div className="mt-0.5 self-end pr-3 text-[11px] font-medium text-faint">
                       Seen
                     </div>
@@ -1429,6 +1709,115 @@ export function ChatThread({
             );
           })
         )}
+        {gatePending && !viewerIsOwner ? (
+          <p className="mt-6 text-center text-sm text-faint">
+            Waiting for response…
+          </p>
+        ) : null}
+        {showPromptPanel ? (
+        <div className="liquid-glass ml-auto mt-4 flex w-fit max-w-full flex-col gap-1 rounded-[16px] p-2">
+        {gatePending && viewerIsOwner ? (
+          <div className="flex flex-col gap-2">
+            <p className="text-center text-sm font-medium text-muted">
+              Select your response
+            </p>
+            <div className="flex flex-col gap-2">
+              <button
+                type="button"
+                disabled={sending}
+                onClick={() => void handleSend(undefined, PROMPT_YES)}
+                className="flex w-fit max-w-full self-end items-center justify-center rounded-2xl rounded-tr-none border border-hairline bg-white/10 px-3 py-2 text-sm text-content transition-colors hover:bg-white/20 disabled:opacity-50"
+              >
+                {PROMPT_YES}
+              </button>
+              <button
+                type="button"
+                disabled={sending}
+                onClick={() => void handleSend(undefined, PROMPT_NO)}
+                className="flex w-fit max-w-full self-end items-center justify-center rounded-2xl rounded-tr-none border border-hairline bg-white/10 px-3 py-2 text-sm text-content transition-colors hover:bg-white/20 disabled:opacity-50"
+              >
+                {PROMPT_NO}
+              </button>
+              <button
+                type="button"
+                onClick={() => router.push("/chat")}
+                className="flex min-h-11 w-full items-center justify-center rounded-2xl px-3 text-sm font-medium text-danger transition-colors hover:bg-white/10"
+              >
+                Ignore and leave chat
+              </button>
+            </div>
+          </div>
+        ) : null}
+        {offerPending && viewerIsOwner ? (
+          starterSentAny ? (
+            <div className="flex flex-col gap-1">
+              <p className="text-center text-sm font-medium text-muted">
+                Select a response:
+              </p>
+              <button
+                type="button"
+                disabled={sending}
+                onClick={() => void handleSend(undefined, PROMPT_OFFER_OWNER)}
+                className="mt-3 flex w-fit max-w-full self-end items-center justify-center rounded-2xl rounded-tr-none border border-hairline bg-white/10 px-3 py-2 text-sm text-content transition-colors hover:bg-white/20 disabled:opacity-50"
+              >
+                {PROMPT_OFFER_OWNER}
+              </button>
+              <button
+                type="button"
+                onClick={() => router.push("/chat")}
+                className="flex min-h-11 w-full items-center justify-center rounded-2xl px-3 text-sm font-medium text-danger transition-colors hover:bg-white/10"
+              >
+                Ignore and leave chat
+              </button>
+            </div>
+          ) : null
+        ) : null}
+        {gateLocked && viewerIsOwner && starterSentClosing ? (
+          <div className="flex flex-col gap-1">
+            <p className="text-center text-sm font-medium text-muted">
+              Select a response:
+            </p>
+            <button
+              type="button"
+              disabled={sending}
+              onClick={() => void handleSend(undefined, PROMPT_OFFER_OWNER)}
+              className="mt-3 flex w-fit max-w-full self-end items-center justify-center rounded-2xl rounded-tr-none border border-hairline bg-white/10 px-3 py-2 text-sm text-content transition-colors hover:bg-white/20 disabled:opacity-50"
+            >
+              {PROMPT_OFFER_OWNER}
+            </button>
+            <button
+              type="button"
+              onClick={() => router.push("/chat")}
+              className="flex min-h-11 w-full items-center justify-center rounded-2xl px-3 text-sm font-medium text-danger transition-colors hover:bg-white/10"
+            >
+              Ignore and leave chat
+            </button>
+          </div>
+        ) : null}
+        {gateLocked && !viewerIsOwner && !starterSentClosing ? (
+          <div className="flex flex-col gap-1">
+            <p className="text-center text-sm font-medium text-muted">
+              Select a response:
+            </p>
+            <button
+              type="button"
+              disabled={sending}
+              onClick={() => void handleSend(undefined, PROMPT_CLOSING)}
+              className="mt-3 flex w-fit max-w-full self-end items-center justify-center rounded-2xl rounded-tr-none border border-hairline bg-white/10 px-3 py-2 text-sm text-content transition-colors hover:bg-white/20 disabled:opacity-50"
+            >
+              {PROMPT_CLOSING}
+            </button>
+            <button
+              type="button"
+              onClick={() => router.push("/chat")}
+              className="flex min-h-11 w-full items-center justify-center rounded-2xl px-3 text-sm font-medium text-danger transition-colors hover:bg-white/10"
+            >
+              Ignore and leave chat
+            </button>
+          </div>
+        ) : null}
+        </div>
+        ) : null}
         <div ref={bottomRef} />
           </div>
         </div>
@@ -1502,7 +1891,7 @@ export function ChatThread({
         onSubmit={handleSend}
         className="pointer-events-auto safe-bottom px-[4px] pt-3"
       >
-        {replyTo ? (
+        {replyTo && !composerDisabled ? (
           <div className="liquid-glass mb-2 flex items-center gap-3 rounded-[20px] px-4 py-[3px] text-base text-muted">
             <span className="min-w-0 flex-1 truncate">
               <span className="font-semibold text-content">
@@ -1565,6 +1954,7 @@ export function ChatThread({
           </p>
         ) : null}
 
+        {!composerDisabled ? (
         <div className="liquid-glass mb-2 flex items-center gap-1 rounded-[20px] p-1.5">
           <input
             ref={fileInputRef}
@@ -1579,8 +1969,9 @@ export function ChatThread({
             type="button"
             aria-label="Attach images"
             title="Attach images"
+            disabled={composerDisabled}
             onClick={() => fileInputRef.current?.click()}
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-content transition-all hover:bg-white/10 active:scale-95"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-content transition-all hover:bg-white/10 active:scale-95 disabled:opacity-40"
           >
             <svg
               width="26"
@@ -1598,17 +1989,29 @@ export function ChatThread({
           <textarea
             ref={textareaRef}
             value={text}
+            onPointerDown={() => {
+              // Tapping back into the composer re-sticks to the end.
+              composerFocusedRef.current = true;
+              if (userScrolledAwayRef.current) {
+                userScrolledAwayRef.current = false;
+                stickRef.current = true;
+                scrollToBottomSmooth();
+              }
+            }}
             onFocus={() => {
-              // Keyboard is coming up: join the bottom (latest message
-              // visible above the keyboard) and clear the unread pill.
+              // Composer in use: default to the end (latest message
+              // above the keyboard), smoothly. Scrolling away by
+              // drag/wheel is still allowed (userScrolledAwayRef).
+              composerFocusedRef.current = true;
+              userScrolledAwayRef.current = false;
               cancelScrollAnim();
               stickRef.current = true;
               setUnreadBelow(0);
               setScrolledUp(false);
-              requestAnimationFrame(() => {
-                const el = scrollRef.current;
-                if (el) el.scrollTop = el.scrollHeight;
-              });
+              requestAnimationFrame(() => scrollToBottomSmooth());
+            }}
+            onBlur={() => {
+              composerFocusedRef.current = false;
             }}
             onChange={(e) => {
               setText(e.target.value);
@@ -1622,6 +2025,7 @@ export function ChatThread({
             }}
             rows={1}
             maxLength={MAX_MESSAGE_LENGTH}
+            disabled={composerDisabled}
             placeholder="Message"
             enterKeyHint="send"
             autoCapitalize="sentences"
@@ -1630,7 +2034,9 @@ export function ChatThread({
           />
           <button
             type="submit"
-            disabled={sending || (!text.trim() && files.length === 0)}
+            disabled={
+              sending || composerDisabled || (!text.trim() && files.length === 0)
+            }
             aria-label={sending ? "Sending…" : "Send message"}
             className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary text-black transition-all hover:opacity-90 active:scale-95 disabled:bg-white/40 disabled:text-black"
           >
@@ -1655,6 +2061,7 @@ export function ChatThread({
             )}
           </button>
         </div>
+        ) : null}
       </form>
       )}
       </div>

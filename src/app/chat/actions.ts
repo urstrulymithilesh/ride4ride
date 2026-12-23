@@ -7,8 +7,14 @@ import {
   CHAT_BUCKET,
   isAllowedImagePath,
   MAX_MESSAGE_LENGTH,
+  PROMPT_CLOSING,
+  PROMPT_NO,
+  PROMPT_OFFER_OWNER,
+  PROMPT_YES,
 } from "@/lib/chat";
 import type { Message, RideReveal } from "@/types";
+import { drivingDistanceMeters } from "@/lib/geocoding";
+import { formatMiles } from "@/lib/utils/format";
 
 /**
  * Start (or resume) a 1:1 conversation with a ride's owner, then go to it.
@@ -160,6 +166,138 @@ export async function sendMessage(input: {
   }
   if (!allowed) return { error: "You're sending too fast. Please wait a bit." };
 
+  // Prompt gate: on 'get' rides until the owner answers Yes/No the
+  // starter can't send and the owner can only send those prompts
+  // ("No" closes the conversation for both); on 'offer' rides until
+  // the owner sends their prompt, each side can only send theirs.
+  // Lookups
+  // are best-effort — a missing ride/conversation row just skips the
+  // gate (RLS still applies to the insert itself). Never logs bodies.
+  let isPromptYes = false;
+  let autoRevealIds: { rideId: string; ownerId: string; viewerId: string } | null =
+    null;
+  try {
+    const { data: convo } = await supabase
+      .from("conversations")
+      .select("participant_one, participant_two, ride_id")
+      .eq("id", input.conversationId)
+      .maybeSingle<{
+        participant_one: string;
+        participant_two: string;
+        ride_id: string | null;
+      }>();
+    if (convo?.ride_id) {
+      const [{ data: ride }, { data: msgs }] = await Promise.all([
+        supabase
+          .from("rides")
+          .select("type, owner_id")
+          .eq("id", convo.ride_id)
+          .maybeSingle<{ type: string; owner_id: string }>(),
+        supabase
+          .from("messages")
+          .select("sender_id, body, created_at")
+          .eq("conversation_id", input.conversationId),
+      ]);
+      if (
+        (ride?.type === "get" || ride?.type === "offer") &&
+        ride.owner_id &&
+        (convo.participant_one === ride.owner_id ||
+          convo.participant_two === ride.owner_id)
+      ) {
+        const ownerId = ride.owner_id;
+        const starterId =
+          convo.participant_one === ownerId
+            ? convo.participant_two
+            : convo.participant_one;
+        const list = [
+          ...((msgs ?? []) as {
+            sender_id: string;
+            body: string | null;
+            created_at?: string;
+          }[]),
+        ].sort((a, b) => (a.created_at ?? "").localeCompare(b.created_at ?? ""));
+        const ownerMsgs = list.filter((m) => m.sender_id === ownerId);
+        const starterMsgs = list.filter((m) => m.sender_id === starterId);
+
+        if (ride.type === "get") {
+          // Locked while the owner's latest prompt is "No". Two
+          // one-time exceptions: the starter's closing acknowledgement
+          // after the No, and the owner's "Are you still available?"
+          // reopen prompt after that closing (which also re-reveals).
+          const lastOwnerPrompt = [...ownerMsgs]
+            .reverse()
+            .find((m) => m.body === PROMPT_NO || m.body === PROMPT_OFFER_OWNER);
+          if (lastOwnerPrompt?.body === PROMPT_NO) {
+            const alreadyClosing = list.some(
+              (m) => m.sender_id === starterId && m.body === PROMPT_CLOSING,
+            );
+            const isStarterClosing =
+              user.id === starterId &&
+              text === PROMPT_CLOSING &&
+              !alreadyClosing;
+            const isOwnerReopen =
+              user.id === ownerId && text === PROMPT_OFFER_OWNER;
+            if (!isStarterClosing && !isOwnerReopen) {
+              return { error: "This conversation is closed." };
+            }
+            if (isOwnerReopen) {
+              isPromptYes = true;
+              autoRevealIds = {
+                rideId: convo.ride_id,
+                ownerId,
+                viewerId: starterId,
+              };
+            }
+          }
+          const pending = ownerMsgs.length === 0 && starterMsgs.length > 0;
+          if (pending) {
+            if (user.id === starterId) {
+              return { error: "Waiting for the other person to respond." };
+            }
+            if (user.id === ownerId && text !== PROMPT_YES && text !== PROMPT_NO) {
+              return { error: "Please choose one of the response options." };
+            }
+          }
+          if (user.id === ownerId && text === PROMPT_YES) {
+            isPromptYes = true;
+            autoRevealIds = {
+              rideId: convo.ride_id,
+              ownerId,
+              viewerId: starterId,
+            };
+          }
+        } else {
+          // Offer flow: until the owner sends their prompt, the
+          // starter can only send their canned prompt and the owner
+          // can only send theirs (after the starter's first message).
+          if (ownerMsgs.length === 0) {
+            if (user.id === starterId) {
+              return { error: "Waiting for the other person to respond." };
+            }
+            if (user.id === ownerId) {
+              if (starterMsgs.length === 0) {
+                return { error: "Waiting for the other person to respond." };
+              }
+              if (text !== PROMPT_OFFER_OWNER) {
+                return { error: "Please choose one of the response options." };
+              }
+            }
+          }
+          if (user.id === ownerId && text === PROMPT_OFFER_OWNER) {
+            isPromptYes = true;
+            autoRevealIds = {
+              rideId: convo.ride_id,
+              ownerId,
+              viewerId: starterId,
+            };
+          }
+        }
+      }
+    }
+  } catch {
+    // Gate lookup is best-effort; the insert below still runs under RLS.
+  }
+
   const { data, error } = await supabase
     .from("messages")
     .insert({
@@ -176,6 +314,45 @@ export async function sendMessage(input: {
 
   if (error) return { error: "Couldn't send the message. Please try again." };
 
+  // Owner answered "Yes, I do." on a 'get' ride: auto-reveal both
+  // addresses, then share the starter's phone if they opted in.
+  // Best-effort — the message itself is already stored.
+  if (isPromptYes) {
+    try {
+      const { error: revErr } = await supabase.rpc("auto_reveal_conversation", {
+        p_conversation_id: input.conversationId,
+      });
+      if (revErr) {
+        console.error("[sendMessage] auto-reveal failed:", revErr.message, {
+          conversationId: input.conversationId,
+        });
+        // Migration 0058 not applied yet: fall back to the verified
+        // server-side flag update (prompt + owner already checked).
+        if (autoRevealIds) {
+          try {
+            const { autoRevealWithAdmin } = await import(
+              "@/lib/reveal-fallback"
+            );
+            await autoRevealWithAdmin(autoRevealIds);
+          } catch {
+            // Advisory only — never block the send.
+          }
+        }
+      } else {
+        const { error: shareErr } = await supabase.rpc("share_initiator_phone", {
+          p_conversation_id: input.conversationId,
+        });
+        if (shareErr) {
+          console.error("[sendMessage] phone share failed:", shareErr.message, {
+            conversationId: input.conversationId,
+          });
+        }
+      }
+    } catch {
+      // Advisory only — never block the send.
+    }
+  }
+
   // Best-effort push to the other participant. Generic copy only — never
   // message content (push services are third parties, P-1). Never blocks.
   try {
@@ -188,7 +365,7 @@ export async function sendMessage(input: {
       convo?.participant_one === user.id ? convo?.participant_two : convo?.participant_one;
     if (otherId) {
       const { sendPushToUser } = await import("@/lib/push");
-      await sendPushToUser(otherId, {
+      void sendPushToUser(otherId, {
         title: "New message",
         body: "You have a new message on Ride4Ride.",
         url: `/chat/${input.conversationId}`,
@@ -312,4 +489,101 @@ export async function setRevealAgreement(
   if (error) return { error: "Couldn't update the reveal request." };
   const reveal = (Array.isArray(data) ? data[0] : data) as RideReveal;
   return { reveal };
+}
+
+/**
+ * Undo an auto-reveal: called when the owner unsends their reveal
+ * prompt ("Yes, I do." / "Are you still available?"). Clears the
+ * caller's own consent flag, which flips `agreed` back to false —
+ * the route pill and driver phone line vanish and the prompt gate
+ * closes again (derived from the remaining messages).
+ */
+export async function revokeAutoReveal(
+  conversationId: string,
+): Promise<{ error?: string }> {
+  const user = await getUser();
+  if (!user) return { error: "You're not signed in." };
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("set_ride_reveal", {
+    p_conversation_id: conversationId,
+    p_agree: false,
+  });
+  if (error) {
+    console.error("[revokeAutoReveal] failed:", error.message, {
+      conversationId,
+    });
+    return { error: "Couldn't undo the reveal. Please try again." };
+  }
+  return {};
+}
+
+/**
+ * Per-conversation phone-share toggle, starter only (enforced in the
+ * RPC): when on — or when the starter's global profile flag is on —
+ * their phone number is posted to the chat when the owner answers
+ * the prompt. Returns a friendly error instead of throwing so the
+ * thread toggle can surface it.
+ */
+export async function setInitiatorSharePhone(
+  conversationId: string,
+  enabled: boolean,
+): Promise<{ error?: string }> {
+  const user = await getUser();
+  if (!user) return { error: "You're not signed in." };
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("set_initiator_share_phone", {
+    p_conversation_id: conversationId,
+    p_enabled: enabled,
+  });
+  if (error) {
+    console.error("[setInitiatorSharePhone] failed:", error.message, {
+      conversationId,
+    });
+    return { error: "Couldn't update sharing. Please try again." };
+  }
+  return {};
+}
+
+/**
+ * Distance label fallback for the revealed route pill when the ride
+ * row has no stored distance_meters (older posts / offer rows).
+ * ride_locations is RLS-gated to the owner + agreed viewers, so this
+ * returns a label only once the route is revealed to the caller;
+ * coordinates never leave the server. Used by RevealPanel for the
+ * live-flip case (page loaded before reveal, coords unreadable then).
+ */
+export async function getRouteDistanceLabel(
+  rideId: string,
+): Promise<string | null> {
+  const user = await getUser();
+  if (!user) return null;
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("ride_locations")
+    .select("from_lat, from_lng, to_lat, to_lng")
+    .eq("ride_id", rideId)
+    .maybeSingle<{
+      from_lat: number | null;
+      from_lng: number | null;
+      to_lat: number | null;
+      to_lng: number | null;
+    }>();
+  if (
+    !data ||
+    data.from_lat == null ||
+    data.from_lng == null ||
+    data.to_lat == null ||
+    data.to_lng == null
+  ) {
+    return null;
+  }
+  // Driving distance only — never a straight-line estimate.
+  return formatMiles(
+    await drivingDistanceMeters(
+      { lat: data.from_lat, lng: data.from_lng },
+      { lat: data.to_lat, lng: data.to_lng },
+    ),
+  );
 }

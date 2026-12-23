@@ -20,7 +20,7 @@ export default async function ResetPasswordPage({
   if (await getUser()) redirect(redirectTo);
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="reveal flex flex-col gap-6">
       <PageHeader title="Reset password" backFallback="/login" />
       <div className="text-center">
         <p className="mt-1 text-sm text-muted">

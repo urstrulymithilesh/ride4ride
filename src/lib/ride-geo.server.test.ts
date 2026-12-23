@@ -79,7 +79,7 @@ describe("buildMapRides", () => {
     expect(pins[0].miles).toBe("15.8 miles");
   });
 
-  it("falls back to city-to-city distance when distance_meters is null", () => {
+  it("shows no distance when distance_meters is null (never straight-line)", () => {
     const pins = buildMapRides([
       {
         id: "ride-2",
@@ -90,7 +90,7 @@ describe("buildMapRides", () => {
       },
     ]);
     expect(pins).toHaveLength(1);
-    expect(pins[0].miles).toMatch(/miles?$/);
+    expect(pins[0].miles ?? "").not.toMatch(/\bmiles?\b/);
   });
 
   it("drops rows that cannot be resolved to a city", () => {

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { approxPoint, haversineMeters, type LatLng } from "@/lib/geo";
+import { approxPoint, type LatLng } from "@/lib/geo";
 import {
   addDays,
   formatMonthDay,
@@ -172,10 +172,10 @@ export function buildMapRides(rows: RideGeoRow[]): MapRide[] {
       row.pin_lat != null && row.pin_lng != null
         ? { lat: row.pin_lat, lng: row.pin_lng }
         : approxPoint(from, row.id);
-    const miles = pinMiles(row.distance_meters) ?? (() => {
-      const to = cityCenter(row.to_city, row.to_state);
-      return to ? pinMiles(haversineMeters(from, to)) : null;
-    })();
+    // Trip distance only from the stored driving distance — never a
+    // straight-line estimate (city-center to city-center would read
+    // shorter than the real route). Null distance = timing-only pill.
+    const miles = pinMiles(row.distance_meters);
     // Pin pill reads "2.0 miles • Now" — distance plus timing. Future
     // ride dates show the day instead of the time ("Tomorrow", "Nov 20");
     // the pill becomes regular on its own once that day arrives, because

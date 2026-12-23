@@ -143,6 +143,7 @@ export function PinSheetBodySkeleton() {
       <div className="px-2">
         <Skeleton className="h-[20px] w-28" />
         <div className="mt-2 flex gap-2.5 text-[12px]">
+        <span className="skeleton block h-[17px] w-[52px] shrink-0 self-center rounded" />
         <div className="flex shrink-0 flex-col items-center pb-[6px] pt-[6px]">
           <span className="size-1.5 rounded-full border border-white/50" />
           <span className="w-px flex-1 bg-white/25" />
@@ -160,48 +161,48 @@ export function PinSheetBodySkeleton() {
 }
 
 /**
- * Mirrors a chat inbox row (chat-list.tsx): 44px avatar, name row
- * (14px/20px name, 11px time), one 13px preview line. No unread
- * badge — that only exists when unread > 0, so showing one would
- * invent unread mail; no chevron, the real row has none.
+ * Mirrors a chat inbox row (chat-list.tsx): the other person's role
+ * glyph (hail/car) leads, then the card with 44px avatar, name row,
+ * one preview line, and the time at the right. No unread badge —
+ * that only exists when unread > 0, so showing one would invent
+ * unread mail.
  */
 export function ChatRowSkeleton() {
   return (
-    <div
-      aria-hidden="true"
-      className="card flex min-h-11 items-center !p-3"
-    >
-      <div className="flex min-w-0 flex-1 items-center gap-3">
+    <div aria-hidden="true" className="flex min-w-0 items-center gap-3">
+      <span className="skeleton block h-5 w-4 shrink-0 rounded" />
+      <div className="card flex min-h-11 flex-1 items-center gap-1.5 !p-3">
         <span className="skeleton block size-11 shrink-0 rounded-full" />
         <div className="min-w-0 flex-1">
-          <div className="flex items-baseline justify-between gap-2">
-            <Skeleton className="h-[20px] w-1/3" />
-            <Skeleton className="h-4 w-10 shrink-0" />
-          </div>
-          <Skeleton className="mt-0.5 h-[18px] w-2/3" />
+          <Skeleton className="h-[20px] w-1/3" />
+          <Skeleton className="mt-0.5 h-4 w-2/3" />
         </div>
+        <Skeleton className="h-4 w-10 shrink-0" />
       </div>
     </div>
   );
 }
 
 /**
- * Mirrors the chat thread: bordered header (back seat, centered name,
- * safety-menu seat — the real safety controls live in that header
- * button, so no extra row), day label, bubbles (px-3 py-2 single
- * line + time row ≈56px), and the composer (attach IconButton,
- * textarea, square send button) pinned at the bottom.
+ * Mirrors the chat thread: pinned header (round back seat, centered
+ * name pill with subtitle line, round safety seat), day label,
+ * bubbles (px-3 py-2 single text line ≈40px; timestamps float
+ * outside the bubble, reactions too), and the floating liquid-glass
+ * composer pill (attach circle, field, send circle) at the bottom.
  */
 export function ChatThreadSkeleton() {
   return (
     <div aria-hidden="true" className="flex min-h-0 flex-1 flex-col">
       <div className="border-b border-hairline pb-3">
         <div className="flex items-center gap-3">
-          <span className="skeleton block h-11 w-11 shrink-0 rounded-xl" />
+          <span className="skeleton block h-11 w-11 shrink-0 rounded-full" />
           <div className="flex flex-1 justify-center">
-            <Skeleton className="h-[17px] w-24" />
+            <span className="flex flex-col items-center gap-0.5 rounded-full border border-hairline bg-app px-3.5 py-1.5">
+              <Skeleton className="h-[17px] w-24" />
+              <Skeleton className="h-[11px] w-16" />
+            </span>
           </div>
-          <span className="skeleton block h-11 w-11 shrink-0 rounded-xl" />
+          <span className="skeleton block h-11 w-11 shrink-0 rounded-full" />
         </div>
       </div>
       <div className="flex-1 space-y-3 py-4">
@@ -209,20 +210,20 @@ export function ChatThreadSkeleton() {
           <Skeleton className="mx-auto h-4 w-16" />
         </div>
         <div className="flex justify-start">
-          <Skeleton className="h-14 w-[55%] max-w-[80%] rounded-2xl" />
+          <Skeleton className="h-10 w-[55%] max-w-[80%] rounded-2xl" />
         </div>
         <div className="flex justify-end">
-          <Skeleton className="h-14 w-1/2 max-w-[80%] rounded-2xl" />
+          <Skeleton className="h-10 w-1/2 max-w-[80%] rounded-2xl" />
         </div>
         <div className="flex justify-start">
-          <Skeleton className="h-14 w-2/5 max-w-[80%] rounded-2xl" />
+          <Skeleton className="h-10 w-2/5 max-w-[80%] rounded-2xl" />
         </div>
       </div>
-      <div className="safe-bottom border-t border-hairline bg-app pt-3">
-        <div className="flex items-end gap-2 pb-2">
-          <span aria-hidden="true" className="skeleton block h-11 w-11 shrink-0 rounded-xl" />
-          <span aria-hidden="true" className="skeleton block h-11 min-w-0 flex-1 rounded-xl" />
-          <span aria-hidden="true" className="skeleton block h-11 w-11 shrink-0 rounded-xl" />
+      <div className="safe-bottom px-[4px] pt-3">
+        <div className="liquid-glass mb-2 flex items-center gap-1 rounded-[20px] p-1.5">
+          <span className="skeleton block size-10 shrink-0 rounded-full" />
+          <span className="skeleton block h-10 min-w-0 flex-1 rounded-full" />
+          <span className="skeleton block size-10 shrink-0 rounded-full" />
         </div>
       </div>
     </div>

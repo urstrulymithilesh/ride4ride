@@ -81,31 +81,20 @@ export async function geocodeAddress(
   return { lat, lng, city, state, zip, placeName: f.place_name, street: maskedStreet(f) };
 }
 
-/** Straight-line distance (meters) — fallback when Directions is unavailable. */
-function haversineMeters(
-  a: { lat: number; lng: number },
-  b: { lat: number; lng: number },
-): number {
-  const R = 6_371_000;
-  const toRad = (d: number) => (d * Math.PI) / 180;
-  const dLat = toRad(b.lat - a.lat);
-  const dLng = toRad(b.lng - a.lng);
-  const s =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLng / 2) ** 2;
-  return Math.round(R * 2 * Math.atan2(Math.sqrt(s), Math.sqrt(1 - s)));
-}
-
-/** Driving distance in meters between two points; falls back to straight-line. */
+/**
+ * Driving distance in meters between two points (Mapbox Directions).
+ * Returns null when Directions is unavailable — callers must show no
+ * distance rather than a straight-line estimate, which is always
+ * shorter than the actual route and therefore wrong.
+ */
 export async function drivingDistanceMeters(
   from: { lat: number; lng: number },
   to: { lat: number; lng: number },
-): Promise<number> {
-  const token = requireToken();
+): Promise<number | null> {
   const url =
     `https://api.mapbox.com/directions/v5/mapbox/driving/` +
     `${from.lng},${from.lat};${to.lng},${to.lat}` +
-    `?access_token=${token}&overview=false`;
+    `?access_token=${requireToken()}&overview=false`;
 
   try {
     const res = await fetch(url, { cache: "no-store" });
@@ -117,7 +106,7 @@ export async function drivingDistanceMeters(
       if (typeof d === "number") return Math.round(d);
     }
   } catch {
-    // fall through to straight-line
+    // No route/haversine substitution — null means "show nothing".
   }
-  return haversineMeters(from, to);
+  return null;
 }

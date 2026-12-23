@@ -39,8 +39,10 @@ export default function Loading() {
           </div>
         ))}
       </div>
-      <div aria-hidden="true" className="mt-8 flex justify-center">
-        <Skeleton className="h-4 w-60 max-w-full" />
+      <div aria-hidden="true" className="mt-8 flex flex-col items-start gap-1.5">
+        <Skeleton className="h-4 w-[104px]" />
+        <Skeleton className="h-4 w-[44px]" />
+        <Skeleton className="h-4 w-[104px]" />
       </div>
     </main>
   );

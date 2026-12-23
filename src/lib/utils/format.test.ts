@@ -103,7 +103,7 @@ describe("profile header", () => {
     const now = new Date("2026-11-19T12:00:00Z").getTime();
     expect(
       formatActiveAgo(new Date(now - 30 * 1000).toISOString(), now),
-    ).toBe("just now");
+    ).toBe("now");
     expect(
       formatActiveAgo(new Date(now - 55 * 60000).toISOString(), now),
     ).toBe("55m");

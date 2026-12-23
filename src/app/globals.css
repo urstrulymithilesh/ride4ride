@@ -741,6 +741,50 @@ body.r4r-searching [data-offer-feed] {
   }
 }
 
+/* Unopened conversation rows: the hairline border blinks until read. */
+@keyframes unread-border-blink {
+  0%,
+  100% {
+    border-color: rgba(255, 255, 255, 0.55);
+  }
+  50% {
+    border-color: rgba(255, 255, 255, 0.08);
+  }
+}
+.unread-blink {
+  animation: unread-border-blink 2.4s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .unread-blink {
+    animation: none;
+  }
+}
+
+/* Dock unread badge pop-in (scale only — composes with the
+   Tailwind translate-x positioning the element already carries). */
+@keyframes badge-pop {
+  0% {
+    transform: scale(0.5);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(1.18);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+.badge-pop {
+  animation: badge-pop 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .badge-pop {
+    animation: none;
+  }
+}
+
 /* Route rail shimmer: one downward loop per cycle — the band enters
    at the top dot (flash at ~20%), travels down the connector, flashes
    the bottom dot (~60%), exits, pauses briefly parked below (last

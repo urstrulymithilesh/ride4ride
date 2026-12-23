@@ -28,3 +28,26 @@ export async function fetchRideTypes(
   }
   return out;
 }
+
+/**
+ * Single-ride variant for the chat thread header: when RLS hides an
+ * expired ride from the non-owner, the thread still needs its type
+ * (role icon, prompt gate) and owner id. Same coarse-fields-only
+ * discipline as fetchRideTypes above.
+ */
+export async function fetchRideTypeAndOwner(
+  rideId: string,
+): Promise<{ type: "offer" | "get"; ownerId: string } | null> {
+  try {
+    const admin = createAdminClient();
+    const { data } = await admin
+      .from("rides")
+      .select("type, owner_id")
+      .eq("id", rideId)
+      .maybeSingle<{ type: "offer" | "get"; owner_id: string }>();
+    if (!data) return null;
+    return { type: data.type, ownerId: data.owner_id };
+  } catch {
+    return null;
+  }
+}

@@ -1,3 +1,4 @@
+import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { requireUser } from "@/lib/auth";
@@ -8,11 +9,17 @@ import { RevealPanel } from "@/components/chat/reveal-panel";
 import { ReportButton } from "@/components/safety/report-button";
 import { DeleteConversationButton } from "@/components/chat/delete-conversation-button";
 import { SafetyMenuButton } from "@/components/chat/safety-menu-button";
+import { PhoneLine } from "@/components/chat/phone-line";
 import { blockUser, unblockUser } from "@/app/safety/actions";
 import { deleteConversation, deleteConversationForMe } from "@/app/chat/actions";
+import { PROMPT_NO, PROMPT_OFFER_OWNER, PROMPT_YES } from "@/lib/chat";
+import { fetchRideTypeAndOwner } from "@/lib/ride-types";
+import { getAuthPhone } from "@/lib/user-phone";
+import { drivingDistanceMeters } from "@/lib/geocoding";
 import {
   formatClock,
   formatMiles,
+  formatPhoneDisplay,
   formatRideWhen,
 } from "@/lib/utils/format";
 import { HailPersonIcon } from "@/components/places/search-icons";
@@ -109,21 +116,31 @@ export default async function ConversationPage({
     // Divider just won't render; never block the thread on this.
   }
 
-  // Opening the thread marks it read (drives the dock badge). Awaited:
-  // a failed mark only leaves the badge stale, never blocks chat.
-  // RLS restricts the row to (this conversation, this user).
+  // Opening the thread marks it read (drives the dock badge + inbox
+  // blink fallback). Server-side with the server clock — the client
+  // mount-effect mark proved unreliable (device-clock skew vs DB
+  // timestamps left rows unread after opening/replying). Guarded
+  // against Link *prefetch* renders via the prefetch request headers
+  // so merely viewing the inbox row can't advance the mark.
+  // ChatThread's client effect still advances it live for messages
+  // arriving while the thread stays open.
   try {
-    const { error: readError } = await supabase
-      .from("conversation_reads")
-      .upsert(
-        { conversation_id: id, user_id: user.id, last_read_at: new Date().toISOString() },
+    const hdrs = await headers();
+    const isPrefetch =
+      hdrs.get("next-router-prefetch") === "1" ||
+      hdrs.get("purpose") === "prefetch";
+    if (!isPrefetch) {
+      await supabase.from("conversation_reads").upsert(
+        {
+          conversation_id: id,
+          user_id: user.id,
+          last_read_at: new Date().toISOString(),
+        },
         { onConflict: "conversation_id,user_id" },
       );
-    if (readError) {
-      console.error("[messages/:id] mark-read failed:", readError.message);
     }
   } catch {
-    // Badge staleness only — never block the thread on this.
+    // Badge staleness only — never block the thread on it.
   }
 
   const otherId =
@@ -133,16 +150,16 @@ export default async function ConversationPage({
 
   const [
     { data: other },
-    { data: ride },
+    { data: rideData },
     { data: messages },
     { data: block },
     { data: peerRead },
   ] = await Promise.all([
       supabase
         .from("profiles")
-        .select("display_name")
+        .select("display_name, phone")
         .eq("id", otherId)
-        .maybeSingle<{ display_name: string }>(),
+        .maybeSingle<{ display_name: string; phone: string | null }>(),
       convo.ride_id
         ? supabase
             .from("rides")
@@ -177,7 +194,41 @@ export default async function ConversationPage({
         .maybeSingle<{ last_read_at: string }>(),
     ]);
 
+  // RLS hides expired rides from non-owners: fall back to the coarse
+  // type+owner lookup so the role icon/gate still work (same trick
+  // as the inbox). Remaining fields stay empty — no address reads.
+  let ride = rideData;
+  if (!ride && convo.ride_id) {
+    const fb = await fetchRideTypeAndOwner(convo.ride_id);
+    if (fb) {
+      ride = {
+        id: convo.ride_id,
+        type: fb.type,
+        owner_id: fb.ownerId,
+        from_city: "",
+        from_state: "",
+        to_city: "",
+        to_state: "",
+        distance_meters: null,
+        ride_date: null,
+        time_mode: "anytime",
+        ride_time: null,
+      };
+    }
+  }
+
   const otherName = other?.display_name ?? "The other person";
+  // Only the person giving the ride (driver) gets their number shown:
+  // on 'offer' rides that's the owner; on 'get' rides, the starter.
+  const otherIsDriver = ride
+    ? ride.type === "get"
+      ? ride.owner_id !== otherId
+      : ride.owner_id === otherId
+    : false;
+  const otherPhone = otherIsDriver
+    ? (formatPhoneDisplay(other?.phone ?? null) ??
+      formatPhoneDisplay(await getAuthPhone(otherId)))
+    : null;
   const iBlocked = Boolean(block);
   const initialMessages = [...(messages ?? [])].reverse();
   const initialHasOlder = (messages ?? []).length >= 200;
@@ -192,14 +243,20 @@ export default async function ConversationPage({
         .returns<MessageReaction[]>()
     : { data: [] as MessageReaction[] };
 
-  // Reveal handshake state (only for 'get' rides, which have addresses).
+  // Reveal handshake state (rides carry pickup/drop-off locations;
+  // the prompt gate decides when they surface).
   let revealProps: {
     viewerId: string;
     initialReveal: { owner_agreed: boolean; viewer_agreed: boolean } | null;
     initialAddresses: { from_address: string; to_address: string } | null;
   } | null = null;
+  // Driving-distance fallback for rides whose stored distance_meters
+  // is null (older posts): computed server-side via Directions from
+  // the RLS-gated coordinates, used only as a display label. Never a
+  // straight-line estimate — Directions failure means no label.
+  let coordDistanceMeters: number | null = null;
 
-  if (ride && ride.type === "get") {
+  if (ride) {
     const viewerId =
       convo.participant_one === ride.owner_id
         ? convo.participant_two
@@ -213,25 +270,96 @@ export default async function ConversationPage({
         .eq("viewer_id", viewerId)
         .maybeSingle<{ owner_agreed: boolean; viewer_agreed: boolean }>(),
       // RLS returns this only to the owner or an agreed viewer; null otherwise.
+      // Coordinates stay server-side (only the derived distance label
+      // reaches the client) as the distance fallback for null rows.
       supabase
         .from("ride_locations")
-        .select("from_address, to_address")
+        .select("from_address, to_address, from_lat, from_lng, to_lat, to_lng")
         .eq("ride_id", ride.id)
-        .maybeSingle<{ from_address: string; to_address: string }>(),
+        .maybeSingle<{
+          from_address: string;
+          to_address: string;
+          from_lat: number | null;
+          from_lng: number | null;
+          to_lat: number | null;
+          to_lng: number | null;
+        }>(),
     ]);
+
+    if (
+      addresses &&
+      addresses.from_lat != null &&
+      addresses.from_lng != null &&
+      addresses.to_lat != null &&
+      addresses.to_lng != null
+    ) {
+      coordDistanceMeters = await drivingDistanceMeters(
+        { lat: addresses.from_lat, lng: addresses.from_lng },
+        { lat: addresses.to_lat, lng: addresses.to_lng },
+      );
+    }
+
+    // Reveal state is per ride+viewer, so a reveal from an earlier
+    // conversation on this same ride would leak into a fresh chat
+    // where the owner hasn't answered yet. Only show it once the
+    // owner's reveal prompt exists in THIS conversation.
+    const ownerPromptSent = initialMessages.some(
+      (m) =>
+        m.sender_id === ride.owner_id &&
+        (m.body === PROMPT_YES || m.body === PROMPT_OFFER_OWNER),
+    );
+    const effectivelyRevealed =
+      reveal?.owner_agreed && reveal?.viewer_agreed && ownerPromptSent;
 
     revealProps = {
       viewerId,
-      initialReveal: reveal ?? null,
-      initialAddresses: addresses ?? null,
+      initialReveal: effectivelyRevealed ? (reveal ?? null) : null,
+      initialAddresses: effectivelyRevealed ? (addresses ?? null) : null,
     };
+
+    // Heal threads where the owner already sent their reveal prompt
+    // ("Yes, I do." / "Are you still available?") before auto-reveal
+    // existed/was applied: the prompt in the history is the
+    // authorization, so set both flags now (RPC first, then the
+    // verified fallback). The panel flips live via realtime.
+    const alreadyRevealed =
+      reveal?.owner_agreed && reveal?.viewer_agreed;
+    if (
+      !alreadyRevealed &&
+      initialMessages.some(
+        (m) =>
+          m.sender_id === ride.owner_id &&
+          (m.body === PROMPT_YES || m.body === PROMPT_OFFER_OWNER),
+      )
+    ) {
+      const { error: revErr } = await supabase.rpc(
+        "auto_reveal_conversation",
+        { p_conversation_id: id },
+      );
+      if (revErr) {
+        try {
+          const { autoRevealWithAdmin } = await import(
+            "@/lib/reveal-fallback"
+          );
+          await autoRevealWithAdmin({
+            rideId: ride.id,
+            ownerId: ride.owner_id,
+            viewerId,
+          });
+        } catch {
+          // Advisory heal — never block the thread on it.
+        }
+      }
+    }
   }
 
   // Ride summary line: "Today • 5:30 AM" (each part only when the
   // ride carries it), shown as the revealed pill's third line under
   // the owner's addresses. The distance sits left of the route
   // rail instead (rideDistance below).
-  const rideDistance = ride ? formatMiles(ride.distance_meters) : null;
+  const rideDistance = ride
+    ? formatMiles(ride.distance_meters ?? coordDistanceMeters)
+    : null;
   const rideSubtitle = ride
     ? [
         formatRideWhen(ride.ride_date, ride.from_state),
@@ -259,6 +387,38 @@ export default async function ConversationPage({
         : "get"
     : null;
 
+  // Prompt gate: pending until the owner answers with their prompt
+  // (get: Yes/No — No locks forever; offer: their availability
+  // prompt). Derived from the initial page; ChatThread re-derives
+  // it live from new messages.
+  const viewerIsOwner = ride ? ride.owner_id === user.id : false;
+  const starterId = ride
+    ? convo.participant_one === ride.owner_id
+      ? convo.participant_two
+      : convo.participant_one
+    : null;
+  const promptGate: "pending" | "locked" | null = (() => {
+    if (!ride || !starterId) return null;
+    const ownerMsgs = initialMessages.filter(
+      (m) => m.sender_id === ride.owner_id,
+    );
+    if (ride.type === "get") {
+      const lastOwnerPrompt = [...ownerMsgs]
+        .reverse()
+        .find((m) => m.body === PROMPT_NO || m.body === PROMPT_OFFER_OWNER);
+      if (lastOwnerPrompt?.body === PROMPT_NO) return "locked";
+      if (
+        ownerMsgs.length === 0 &&
+        initialMessages.some((m) => m.sender_id === starterId)
+      ) {
+        return "pending";
+      }
+      return null;
+    }
+    // offer: pending until the owner sends their prompt
+    return ownerMsgs.length === 0 ? "pending" : null;
+  })();
+
   return (
     <main className="fixed inset-y-0 left-1/2 z-30 flex w-full max-w-[480px] -translate-x-1/2 flex-col overflow-hidden bg-app">
       {/* Pinned overlay: header + reveal pill float above the message
@@ -282,23 +442,16 @@ export default async function ConversationPage({
                 ) : null}
               </span>
               <span className="liquid-glass inline-flex max-w-full flex-col items-center rounded-full px-3.5 py-[2px] text-[15px] font-semibold leading-tight text-content">
-                <span className="flex max-w-full items-center gap-1">
-                  <span className="truncate">{otherName}</span>
-                  <svg
-                    width="7"
-                    height="11"
-                    viewBox="0 0 8 12"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.8"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                    className="shrink-0"
-                  >
-                    <path d="M1.5 1.5L6.5 6L1.5 10.5" />
-                  </svg>
-                </span>
+                <span className="truncate">{otherName}</span>
+                <PhoneLine
+                  phone={otherPhone}
+                  rideId={ride?.id ?? ""}
+                  viewerId={revealProps?.viewerId ?? user.id}
+                  initiallyRevealed={Boolean(
+                    revealProps?.initialReveal?.owner_agreed &&
+                      revealProps?.initialReveal?.viewer_agreed,
+                  )}
+                />
               </span>
             </span>
           }
@@ -353,6 +506,7 @@ export default async function ConversationPage({
             distance={rideDistance ?? undefined}
             initialReveal={revealProps.initialReveal}
             initialAddresses={revealProps.initialAddresses}
+            gate={promptGate}
           />
           </div>
         ) : null}
@@ -405,6 +559,8 @@ export default async function ConversationPage({
         initialSelfReadAt={initialSelfReadAt}
         initialPeerReadAt={peerRead?.last_read_at ?? null}
         initialDraft={typeof draft === "string" ? draft.slice(0, 1000) : ""}
+        rideType={ride?.type ?? null}
+        viewerIsOwner={viewerIsOwner}
       />
     </main>
   );

@@ -16,14 +16,16 @@ import type { Profile } from "@/types";
 
 export const metadata: Metadata = { title: "Account" };
 
+// Color is per-row (NavRow/links: text-content; Log out: text-danger),
+// so the shared geometry carries no text color of its own.
 const rowClass =
-  "-mx-3 flex min-h-14 w-full items-center justify-between rounded-xl px-3 text-[26px] font-medium text-content transition-colors hover:bg-white/10";
+  "-mx-3 flex min-h-14 w-full items-center justify-between rounded-xl px-3 text-[26px] font-medium transition-colors hover:bg-white/10";
 
 /** Navigating menu row: label left, chevron right. Actions (Log out,
  *  Change location) use `rowClass` bare — they don't navigate. */
 function NavRow({ href, label }: { href: string; label: string }) {
   return (
-    <Link href={href} className={rowClass}>
+    <Link href={href} className={`${rowClass} text-content`}>
       <span>{label}</span>
       <span aria-hidden="true" className="text-faint">
         <ChevronRightIcon size={18} />
@@ -100,14 +102,14 @@ export default async function AccountPage() {
         <NavRow href="/notifications" label="Notifications" />
         <NavRow href="/help" label="Help" />
         <form action={signOut}>
-          <button type="submit" className={rowClass}>
+          <button type="submit" className={`${rowClass} text-danger`}>
             Log out
           </button>
         </form>
         {/* Dev-only: the drawer that used to host this is unwired from
             the dock, so manual location override lives here in dev. */}
         {process.env.NODE_ENV !== "production" ? (
-          <ChangeLocationButton className={`${rowClass} text-left`} />
+          <ChangeLocationButton className={`${rowClass} text-left text-content`} />
         ) : null}
       </nav>
 

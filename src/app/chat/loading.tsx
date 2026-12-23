@@ -13,13 +13,6 @@ export default function Loading() {
     >
       <span className="sr-only">Loading…</span>
       <PageHeaderSkeleton align="left" />
-      <div
-        aria-hidden="true"
-        className="mt-3 flex items-center gap-1 rounded-2xl border border-hairline bg-app p-1"
-      >
-        <span className="skeleton block h-10 min-w-0 flex-1 rounded-xl" />
-        <span className="skeleton block h-10 min-w-0 flex-1 rounded-xl" />
-      </div>
       <ul className="mt-4 flex flex-col gap-2">
         {[0, 1, 2, 3, 4].map((i) => (
           <li key={i}>

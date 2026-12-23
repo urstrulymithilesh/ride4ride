@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { fetchRideTypes } from "@/lib/ride-types";
+import { fetchRideTypeAndOwner } from "@/lib/ride-types";
 import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState, EmptyStateLink } from "@/components/ui/empty-state";
 import { ChatList, type ChatListItem } from "@/components/chat/chat-list";
@@ -11,6 +11,7 @@ export const metadata: Metadata = { title: "Chats" };
 interface RideRoute {
   id: string;
   type: "offer" | "get";
+  owner_id: string;
   from_city: string;
   from_state: string;
   to_city: string;
@@ -71,7 +72,11 @@ export default async function MessagesPage() {
   if (convosError) {
     return (
       <main className="w-full flex-1 px-5 py-4">
-        <PageHeader title="Chats" align="left" />
+        <PageHeader title={
+                <span className="inline-flex rounded-full px-3.5 py-[2px] text-[20px] leading-tight">
+                  Chats
+                </span>
+              } align="left" />
         <ChatList
           items={[]}
           currentUserId={user.id}
@@ -91,7 +96,11 @@ export default async function MessagesPage() {
   if (convos.length === 0) {
     return (
       <main className="w-full flex-1 px-5 py-4">
-        <PageHeader title="Chats" align="left" />
+        <PageHeader title={
+                <span className="inline-flex rounded-full px-3.5 py-[2px] text-[20px] leading-tight">
+                  Chats
+                </span>
+              } align="left" />
         <ChatList
           items={[]}
           currentUserId={user.id}
@@ -129,7 +138,7 @@ export default async function MessagesPage() {
       rideIds.length
         ? supabase
             .from("rides")
-            .select("id, type, from_city, from_state, to_city, to_state")
+            .select("id, type, owner_id, from_city, from_state, to_city, to_state")
             .in("id", rideIds)
             .returns<RideRoute[]>()
         : Promise.resolve({ data: [] as RideRoute[] }),
@@ -146,6 +155,7 @@ export default async function MessagesPage() {
         ? supabase
             .from("conversation_reads")
             .select("conversation_id, last_read_at")
+            .eq("user_id", user.id)
             .in("conversation_id", convoIds)
             .returns<ReadRow[]>()
         : Promise.resolve({ data: [] as ReadRow[] }),
@@ -159,10 +169,19 @@ export default async function MessagesPage() {
   // gaps with a coarse id+type-only lookup via the service role —
   // `type` is a public coarse field, never an address column.
   const typeById = new Map((rides ?? []).map((r) => [r.id, r.type]));
+  const ownerById = new Map((rides ?? []).map((r) => [r.id, r.owner_id]));
   const missingTypeIds = rideIds.filter((id) => !typeById.has(id));
   if (missingTypeIds.length > 0) {
-    const extra = await fetchRideTypes(missingTypeIds);
-    for (const [id, type] of extra) typeById.set(id, type);
+    const extras = await Promise.all(
+      missingTypeIds.map((id) => fetchRideTypeAndOwner(id)),
+    );
+    missingTypeIds.forEach((id, i) => {
+      const fb = extras[i];
+      if (fb) {
+        typeById.set(id, fb.type);
+        ownerById.set(id, fb.ownerId);
+      }
+    });
   }
   const readByConvo = new Map((reads ?? []).map((r) => [r.conversation_id, r.last_read_at]));
 
@@ -198,6 +217,7 @@ export default async function MessagesPage() {
       otherName: nameById.get(otherId) ?? "A member",
       otherGender: genderById.get(otherId) ?? null,
       rideType: (c.ride_id ? typeById.get(c.ride_id) : undefined) ?? null,
+      otherIsOwner: c.ride_id ? ownerById.get(c.ride_id) === otherId : false,
       lastBody: last?.body ?? null,
       lastHasImage: Boolean(last?.image_url),
       lastAt: last?.created_at ?? null,
@@ -208,7 +228,11 @@ export default async function MessagesPage() {
 
   return (
     <main className="w-full flex-1 px-5 py-4">
-      <PageHeader title="Chats" align="left" />
+      <PageHeader title={
+                <span className="inline-flex rounded-full px-3.5 py-[2px] text-[20px] leading-tight">
+                  Chats
+                </span>
+              } align="left" />
       <ChatList items={items} currentUserId={user.id} />
     </main>
   );

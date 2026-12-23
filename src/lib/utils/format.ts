@@ -159,6 +159,20 @@ export function formatAge(ymd: string | null, now: Date = new Date()): number | 
   return ageInYears(ymd, now);
 }
 
+/**
+ * Stored phone (normalized "+1XXXXXXXXXX" or raw) -> "(333) 555-1234"
+ * for display. Null when there is no usable number; unrecognized
+ * shapes pass through trimmed so nothing is silently mangled.
+ */
+export function formatPhoneDisplay(phone: string | null): string | null {
+  if (!phone) return null;
+  const digits = phone.replace(/\D/g, "");
+  const national =
+    digits.length === 11 && digits.startsWith("1") ? digits.slice(1) : digits;
+  if (national.length !== 10) return phone.trim() || null;
+  return `(${national.slice(0, 3)}) ${national.slice(3, 6)}-${national.slice(6)}`;
+}
+
 /** "Mon YYYY" for "Joined Nov 2026". Empty string when unusable. */
 export function formatJoined(iso: string): string {
   const d = new Date(iso);
@@ -184,7 +198,7 @@ export function formatDob(ymd: string | null): string {
 }
 
 /**
- * Compact relative activity ("just now", "55m", "2h", "4d"). At 7+
+ * Compact relative activity ("now", "55m", "2h", "4d"). At 7+
  * days it returns null so callers fall back to an absolute date.
  */
 export function formatActiveAgo(
@@ -195,7 +209,7 @@ export function formatActiveAgo(
   const ms = now - new Date(iso).getTime();
   if (Number.isNaN(ms) || ms < 0) return null;
   const minutes = Math.floor(ms / 60000);
-  if (minutes < 1) return "just now";
+  if (minutes < 1) return "now";
   if (minutes < 60) return `${minutes}m`;
   const hours = Math.floor(minutes / 60);
   if (hours < 24) return `${hours}h`;

@@ -12,6 +12,7 @@ export default function PrivacyTermsPage() {
   return (
     <main className="mx-auto w-full max-w-xl flex-1 px-5 py-4">
       <PageHeader title="Privacy & Terms" backFallback="/" />
+      <div className="reveal">
       <div className="mb-6 mt-4 rounded-xl bg-danger-soft p-3 text-sm text-content">
         <strong>Placeholder — not legal advice.</strong> These templates
         reflect how the app is built, but a qualified attorney should review
@@ -101,6 +102,7 @@ export default function PrivacyTermsPage() {
           <h3 className="font-semibold text-content">9. Contact</h3>
           <p>Questions about these terms: legal@ride4ride.com.</p>
         </section>
+      </div>
       </div>
     </main>
   );

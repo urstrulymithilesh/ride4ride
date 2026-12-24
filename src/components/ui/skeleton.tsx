@@ -56,7 +56,9 @@ export function PageHeaderSkeleton({
     return (
       <div aria-hidden="true" className="flex items-center gap-3">
         <div className="flex flex-1">
-          <Skeleton className="h-[17px] w-16" />
+          <span className="inline-flex rounded-full border border-hairline px-3.5 py-[2px]">
+            <Skeleton className="h-6 w-12" />
+          </span>
         </div>
         <span className="block h-11 w-11 shrink-0" />
       </div>
@@ -112,7 +114,10 @@ export function RideListCardSkeleton() {
       aria-hidden="true"
       className="liquid-glass rounded-[12px] px-3.5 py-3"
     >
-      <Skeleton className="h-[20px] w-3/4" />
+      <div className="flex items-start justify-between gap-2">
+        <Skeleton className="h-[20px] w-1/2" />
+        <Skeleton className="h-[23px] w-[92px] shrink-0 rounded-full" />
+      </div>
       <div className="mt-2 flex gap-2.5 text-[13px]">
         <div className="flex shrink-0 flex-col items-center pb-[7px] pt-[7px]">
           <span className="size-1.5 rounded-full border border-white/50" />
@@ -133,7 +138,7 @@ export function RideListCardSkeleton() {
  * the real glass card shell: 15px semibold header line (≈20px box)
  * over the route timeline at 12px (rail padding centers each dot on
  * its ~17px leading-snug address line), plus a composer-height
- * reservation at the bottom (mt-3, h-14) so the card doesn't jump
+ * reservation at the bottom (mt-6, h-14) so the card doesn't jump
  * when the composer lands inside it. Own posts have no composer —
  * there the reservation simply collapses on reveal.
  */
@@ -149,13 +154,13 @@ export function PinSheetBodySkeleton() {
           <span className="w-px flex-1 bg-white/25" />
           <span className="size-1.5 rounded-full border border-white/50" />
         </div>
-        <div className="flex min-w-0 flex-1 flex-col justify-between gap-2 py-px">
+        <div className="flex min-w-0 flex-1 flex-col justify-between gap-4 py-px">
           <Skeleton className="h-[17px] w-2/3" />
           <Skeleton className="h-[17px] w-1/2" />
         </div>
       </div>
       </div>
-      <div className="mt-3 h-14 rounded-[20px] border border-white/10" />
+      <div className="liquid-glass mt-6 h-14 rounded-[20px]" />
     </div>
   );
 }
@@ -193,7 +198,7 @@ export function ChatRowSkeleton() {
 export function ChatThreadSkeleton() {
   return (
     <div aria-hidden="true" className="flex min-h-0 flex-1 flex-col">
-      <div className="border-b border-hairline pb-3">
+      <div className="pb-3">
         <div className="flex items-center gap-3">
           <span className="skeleton block h-11 w-11 shrink-0 rounded-full" />
           <div className="flex flex-1 justify-center">

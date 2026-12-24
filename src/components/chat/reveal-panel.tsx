@@ -48,13 +48,23 @@ function formatRevealedAddress(address: string): string {
   const shortStreet = abbreviateStreet(streetPart) ?? streetPart;
   const withStreet = `${shortStreet}${rest}`;
   // State sits right before the ZIP (or at the very end): "..., Florence, Kentucky 41042".
-  return withStreet.replace(
+  const formatted = withStreet.replace(
     /,\s*([A-Za-z][A-Za-z .]*?)\s+(\d{5}(?:-\d{4})?)\s*$/,
     (match, stateName: string, zip: string) => {
       const abbr = STATE_ABBR[stateName.trim().toLowerCase()];
       return abbr ? `, ${abbr} ${zip}` : match;
     },
   );
+  // Never orphan the ZIP/state: make "City, ST ZIP" one unbreakable
+  // unit (non-breaking spaces) so wrapping drops the whole tail to
+  // the next line instead of stranding "60563" alone. The space
+  // right after the street comma stays breakable — that's the wrap
+  // point (street / city-state-zip on separate lines).
+  const firstComma = formatted.indexOf(",");
+  if (firstComma === -1) return formatted;
+  const head = formatted.slice(0, firstComma + 1);
+  const tail = formatted.slice(firstComma + 1).trim().replace(/ /g, " ");
+  return `${head} ${tail}`;
 }
 
 /**
@@ -67,6 +77,7 @@ export function RevealPanel({
   rideId,
   viewerId,
   subtitle,
+  subtitleUrgent = false,
   distance,
   initialReveal,
   initialAddresses,
@@ -80,6 +91,9 @@ export function RevealPanel({
   /** Ride summary line ("Today • 5:30 AM") shown as the revealed
    *  pill's third line. */
   subtitle?: string;
+  /** ASAP rides: subtitle renders red "AS SOON AS POSSIBLE" (matches
+   *  the ride cards). */
+  subtitleUrgent?: boolean;
   /** Distance label ("3.5 mi") shown left of the route rail. */
   distance?: string;
   initialReveal: { owner_agreed: boolean; viewer_agreed: boolean } | null;
@@ -190,7 +204,13 @@ export function RevealPanel({
     return (
       <div className="reveal liquid-glass mx-auto mb-4 w-fit max-w-full rounded-2xl px-4 py-2">
         {subtitle ? (
-          <p className="mb-2 text-left text-[14px] font-bold text-content">{subtitle}</p>
+          <p
+            className={`mb-2 text-left text-[14px] font-bold ${
+              subtitleUrgent ? "text-danger" : "text-content"
+            }`}
+          >
+            {subtitle}
+          </p>
         ) : null}
         {addresses ? (
           <div className="flex items-center gap-2.5">

@@ -8,7 +8,7 @@ export interface MapRide {
   /** Near-pickup point (pre-jittered at post time, never the exact point). */
   lat: number;
   lng: number;
-  /** Pill label: "2.0 miles • Now" (distance plus timing). */
+  /** Pill label: "2.0 miles • ASAP" (distance plus timing). */
   miles: string | null;
   /** Pickup city/state (public, coarse) — feeds the offer-tab clusters. */
   city: string;

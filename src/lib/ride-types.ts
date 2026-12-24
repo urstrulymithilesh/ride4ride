@@ -32,21 +32,45 @@ export async function fetchRideTypes(
 /**
  * Single-ride variant for the chat thread header: when RLS hides an
  * expired ride from the non-owner, the thread still needs its type
- * (role icon, prompt gate) and owner id. Same coarse-fields-only
- * discipline as fetchRideTypes above.
+ * (role icon, prompt gate), owner id, and coarse timing (so the
+ * route pill subtitle stays correct instead of defaulting to
+ * "Today • Anytime"). Same coarse-fields-only discipline as
+ * fetchRideTypes above — timing/state are public card fields, never
+ * address/coordinate columns.
  */
 export async function fetchRideTypeAndOwner(
   rideId: string,
-): Promise<{ type: "offer" | "get"; ownerId: string } | null> {
+): Promise<{
+  type: "offer" | "get";
+  ownerId: string;
+  timeMode: "asap" | "anytime" | "at";
+  rideTime: string | null;
+  rideDate: string | null;
+  fromState: string;
+} | null> {
   try {
     const admin = createAdminClient();
     const { data } = await admin
       .from("rides")
-      .select("type, owner_id")
+      .select("type, owner_id, time_mode, ride_time, ride_date, from_state")
       .eq("id", rideId)
-      .maybeSingle<{ type: "offer" | "get"; owner_id: string }>();
+      .maybeSingle<{
+        type: "offer" | "get";
+        owner_id: string;
+        time_mode: "asap" | "anytime" | "at";
+        ride_time: string | null;
+        ride_date: string | null;
+        from_state: string | null;
+      }>();
     if (!data) return null;
-    return { type: data.type, ownerId: data.owner_id };
+    return {
+      type: data.type,
+      ownerId: data.owner_id,
+      timeMode: data.time_mode ?? "anytime",
+      rideTime: data.ride_time,
+      rideDate: data.ride_date,
+      fromState: data.from_state ?? "",
+    };
   } catch {
     return null;
   }

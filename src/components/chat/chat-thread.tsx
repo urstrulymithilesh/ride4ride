@@ -1137,6 +1137,23 @@ export function ChatThread({
           return;
         }
         settleTemp(temps[i].id, res.message);
+        // Sending implies I've seen everything before it: advance my
+        // read mark past all incoming (server timestamp of my own
+        // message) so the dock badge/RPC can't linger after a reply —
+        // e.g. a prompt-panel answer sent in a thread that was already
+        // open when the starter's message arrived live.
+        if (res.message) {
+          void supabase
+            .from("conversation_reads")
+            .upsert(
+              {
+                conversation_id: conversationId,
+                user_id: currentUserId,
+                last_read_at: res.message.created_at,
+              },
+              { onConflict: "conversation_id,user_id" },
+            );
+        }
       }
     } finally {
       setSending(false);
@@ -1551,8 +1568,8 @@ export function ChatThread({
                       touchAction: "pan-y",
                     }}
                     className={`relative w-full select-none rounded-2xl border border-hairline bg-white/10 px-3 py-2 text-sm text-content focus-visible:ring-2 focus-visible:ring-primary ${
-                      mine ? "rounded-tr-none" : "rounded-tl-none"
-                    } ${pendingIds.has(m.id) ? "opacity-60" : ""}`}
+                      pendingIds.has(m.id) ? "opacity-60" : ""
+                    }`}
                   >
                     {menuForId === m.id ? (
                           <div
@@ -1726,7 +1743,7 @@ export function ChatThread({
                 type="button"
                 disabled={sending}
                 onClick={() => void handleSend(undefined, PROMPT_YES)}
-                className="flex w-fit max-w-full self-end items-center justify-center rounded-2xl rounded-tr-none border border-hairline bg-white/10 px-3 py-2 text-sm text-content transition-colors hover:bg-white/20 disabled:opacity-50"
+                className="flex w-fit max-w-full self-end items-center justify-center rounded-2xl border border-hairline bg-white/10 px-3 py-2 text-sm text-content transition-colors hover:bg-white/20 disabled:opacity-50"
               >
                 {PROMPT_YES}
               </button>
@@ -1734,7 +1751,7 @@ export function ChatThread({
                 type="button"
                 disabled={sending}
                 onClick={() => void handleSend(undefined, PROMPT_NO)}
-                className="flex w-fit max-w-full self-end items-center justify-center rounded-2xl rounded-tr-none border border-hairline bg-white/10 px-3 py-2 text-sm text-content transition-colors hover:bg-white/20 disabled:opacity-50"
+                className="flex w-fit max-w-full self-end items-center justify-center rounded-2xl border border-hairline bg-white/10 px-3 py-2 text-sm text-content transition-colors hover:bg-white/20 disabled:opacity-50"
               >
                 {PROMPT_NO}
               </button>
@@ -1758,7 +1775,7 @@ export function ChatThread({
                 type="button"
                 disabled={sending}
                 onClick={() => void handleSend(undefined, PROMPT_OFFER_OWNER)}
-                className="mt-3 flex w-fit max-w-full self-end items-center justify-center rounded-2xl rounded-tr-none border border-hairline bg-white/10 px-3 py-2 text-sm text-content transition-colors hover:bg-white/20 disabled:opacity-50"
+                className="mt-3 flex w-fit max-w-full self-end items-center justify-center rounded-2xl border border-hairline bg-white/10 px-3 py-2 text-sm text-content transition-colors hover:bg-white/20 disabled:opacity-50"
               >
                 {PROMPT_OFFER_OWNER}
               </button>
@@ -1781,7 +1798,7 @@ export function ChatThread({
               type="button"
               disabled={sending}
               onClick={() => void handleSend(undefined, PROMPT_OFFER_OWNER)}
-              className="mt-3 flex w-fit max-w-full self-end items-center justify-center rounded-2xl rounded-tr-none border border-hairline bg-white/10 px-3 py-2 text-sm text-content transition-colors hover:bg-white/20 disabled:opacity-50"
+              className="mt-3 flex w-fit max-w-full self-end items-center justify-center rounded-2xl border border-hairline bg-white/10 px-3 py-2 text-sm text-content transition-colors hover:bg-white/20 disabled:opacity-50"
             >
               {PROMPT_OFFER_OWNER}
             </button>
@@ -1803,7 +1820,7 @@ export function ChatThread({
               type="button"
               disabled={sending}
               onClick={() => void handleSend(undefined, PROMPT_CLOSING)}
-              className="mt-3 flex w-fit max-w-full self-end items-center justify-center rounded-2xl rounded-tr-none border border-hairline bg-white/10 px-3 py-2 text-sm text-content transition-colors hover:bg-white/20 disabled:opacity-50"
+              className="mt-3 flex w-fit max-w-full self-end items-center justify-center rounded-2xl border border-hairline bg-white/10 px-3 py-2 text-sm text-content transition-colors hover:bg-white/20 disabled:opacity-50"
             >
               {PROMPT_CLOSING}
             </button>

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { Avatar } from "@/components/profile/avatar";
@@ -51,21 +51,15 @@ function CarIcon() {
  */
 export function ChatList({
   items,
-  currentUserId,
   emptyState,
 }: {
   items: ChatListItem[];
-  currentUserId: string;
   /** Shown instead of the empty text (e.g. zero conversations at
    *  all, or a load error). */
   emptyState?: ReactNode;
 }) {
   const router = useRouter();
   const supabase = useMemo(() => createClient(), []);
-  // Conversations with a just-arrived message (realtime), so the
-  // blink/bright-icon state lands instantly — not just after the
-  // debounced server refresh recomputes unread counts.
-  const [liveUnreadIds, setLiveUnreadIds] = useState<Set<string>>(new Set());
 
   // Restore inbox scroll after returning from a thread (session-only).
   useEffect(() => {
@@ -98,25 +92,7 @@ export function ChatList({
       .on(
         "postgres_changes",
         { event: "INSERT", schema: "public", table: "messages" },
-        (payload) => {
-          const row = payload.new as
-            | { sender_id?: string; conversation_id?: string }
-            | undefined;
-          if (
-            row?.conversation_id &&
-            row.sender_id &&
-            row.sender_id !== currentUserId
-          ) {
-            const convoId = row.conversation_id;
-            setLiveUnreadIds((prev) => {
-              if (prev.has(convoId)) return prev;
-              const next = new Set(prev);
-              next.add(convoId);
-              return next;
-            });
-          }
-          refresh();
-        },
+        refresh,
       )
       .subscribe();
     const onFocus = () => router.refresh();
@@ -126,24 +102,7 @@ export function ChatList({
       if (timer) clearTimeout(timer);
       supabase.removeChannel(channel);
     };
-  }, [supabase, router, currentUserId]);
-
-  // Drop live-unread marks the server now reports as read (opened
-  // in another tab/window), so the blink falls back on its own.
-  // Render-phase adjustment (React's derived-state pattern): runs
-  // whenever the server snapshot changes, before commit.
-  const [prevItems, setPrevItems] = useState(items);
-  if (items !== prevItems) {
-    setPrevItems(items);
-    setLiveUnreadIds((prev) => {
-      const next = new Set(
-        [...prev].filter((id) =>
-          items.some((c) => c.id === id && c.unread > 0),
-        ),
-      );
-      return next.size === prev.size ? prev : next;
-    });
-  }
+  }, [supabase, router]);
 
   // Last activity first.
   const sorted = useMemo(
@@ -170,10 +129,11 @@ export function ChatList({
     <ul className="reveal-list mt-4 flex flex-col gap-2">
       {visible.map((c) => {
         const when = c.lastAt ? (formatActiveAgo(c.lastAt) ?? formatPostedAt(c.lastAt)) : null;
-        // lastMine ⇒ I replied last, so everything before it was seen
-        // when I opened the thread to reply — never unread.
-        const isUnread =
-          !c.lastMine && (c.unread > 0 || liveUnreadIds.has(c.id));
+        // Unopened received messages: name goes bold, preview unmutes,
+        // and the unread count shows left of the time. (Icon and time
+        // stay muted; lastMine rows are never unread — I saw
+        // everything before my own reply.)
+        const isUnread = !c.lastMine && c.unread > 0;
         // Icon shows the OTHER person's role: they want a ride (hail)
         // when they own a 'get' post or started on an 'offer' post;
         // otherwise they're driving (car). Flips by viewer by design.
@@ -203,9 +163,7 @@ export function ChatList({
             >
               <span
                 aria-hidden="true"
-                className={`flex shrink-0 items-center self-stretch ${
-                  isUnread ? "text-content" : "text-muted"
-                }`}
+                className="flex shrink-0 items-center self-stretch text-muted"
               >
                 {otherWantsRide ? (
                   <HailPersonIcon height={20} />
@@ -214,28 +172,40 @@ export function ChatList({
                 )}
               </span>
               <span
-                className={`card flex min-h-11 min-w-0 flex-1 items-center justify-between gap-1.5 !p-3 transition-colors duration-75 group-hover:bg-white/5 group-active:bg-white/10 ${
-                  isUnread ? "unread-blink" : ""
-                }`}
+                className="card flex min-h-11 min-w-0 flex-1 items-center justify-between gap-1.5 !p-3 transition-colors duration-75 group-hover:bg-white/5 group-active:bg-white/10"
               >
                 <Avatar gender={c.otherGender} size={44} alt={c.otherName} />
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-bold text-content">
+                  <p
+                    className={`truncate text-sm text-content ${
+                      isUnread ? "font-bold" : "font-normal"
+                    }`}
+                  >
                     {c.otherName}
                   </p>
                   {c.lastBody || c.lastHasImage ? (
-                    <p className="mt-0.5 truncate text-[10.5px] text-muted">
+                    <p
+                      className={`mt-0.5 truncate text-[10.5px] ${
+                        isUnread ? "text-content" : "text-muted"
+                      }`}
+                    >
                       {c.lastMine ? "You: " : ""}
                       {c.lastBody ?? "Photo"}
                     </p>
                   ) : null}
                 </div>
-                {when ? (
+                {isUnread ? (
                   <span
-                    className={`shrink-0 text-[11px] ${
-                      isUnread ? "text-content" : "text-faint"
+                    aria-label={`${c.unread} unread messages`}
+                    className={`flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full bg-white text-[10px] font-semibold leading-none text-black tabular-nums ${
+                      c.unread < 10 ? "aspect-square px-0" : "px-1.5"
                     }`}
                   >
+                    {c.unread > 99 ? "99+" : c.unread}
+                  </span>
+                ) : null}
+                {when ? (
+                  <span className="shrink-0 text-[11px] text-faint">
                     {when}
                   </span>
                 ) : null}

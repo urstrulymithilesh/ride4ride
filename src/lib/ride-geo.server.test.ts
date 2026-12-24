@@ -155,7 +155,7 @@ describe("buildMapRides", () => {
     expect(haversineMiles(center, pins[0])).toBeLessThanOrEqual(1.6);
   });
 
-  it("appends Now for asap rides", () => {
+  it("appends ASAP for asap rides", () => {
     const pins = buildMapRides([
       {
         id: "ride-7",
@@ -167,7 +167,7 @@ describe("buildMapRides", () => {
         ride_time: null,
       },
     ]);
-    expect(pins[0].miles).toBe("8.2 miles • Now");
+    expect(pins[0].miles).toBe("8.2 miles • ASAP");
   });
 
   it("appends Anytime for anytime rides", () => {
@@ -185,7 +185,7 @@ describe("buildMapRides", () => {
     expect(pins[0].miles).toBe("8.2 miles • Anytime");
   });
 
-  it("appends the dotted clock for at-time rides", () => {
+  it("appends the colon clock for at-time rides", () => {
     const pins = buildMapRides([
       {
         id: "ride-9",
@@ -197,7 +197,7 @@ describe("buildMapRides", () => {
         ride_time: "10:45",
       },
     ]);
-    expect(pins[0].miles).toBe("8.2 miles • 10.45 am");
+    expect(pins[0].miles).toBe("8.2 miles • 10:45 AM");
   });
 
   it("leaves the label as distance alone when timing is missing", () => {
@@ -262,6 +262,6 @@ describe("buildMapRides", () => {
         ride_date: today,
       },
     ]);
-    expect(pins[0].miles).toBe("8.2 miles • 5.00 pm");
+    expect(pins[0].miles).toBe("8.2 miles • 5:00 PM");
   });
 });

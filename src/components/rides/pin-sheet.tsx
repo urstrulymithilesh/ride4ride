@@ -62,11 +62,10 @@ function SendButton() {
   );
 }
 
-/** Street when the poster gave one, else city + state. */
+/** Street + city + state when the poster gave a street, else city + state. */
 function endLabel(street: string | null, city: string, state: string): string {
-  return street
-    ? `${abbreviateStreet(street) ?? street}, ${city}`
-    : `${city}, ${state}`;
+  const place = [city, state].filter(Boolean).join(", ");
+  return street ? `${abbreviateStreet(street) ?? street}, ${place}` : place;
 }
 
 /** Prefilled composer copy, flipped by post type. */
@@ -151,10 +150,25 @@ export function PinSheet({
           <div key={ride.id} className="reveal px-2">
             <div className="flex items-center gap-2">
               <p className="min-w-0 flex-1 text-[15px] font-semibold text-content">
-                {ride.type === "get" ? whenLine(ride) : <>Ride Available · {whenLine(ride)}</>}
+                {ride.type === "get" ? (
+                  ride.time_mode === "asap" ? (
+                    <span className="text-danger">AS SOON AS POSSIBLE</span>
+                  ) : (
+                    whenLine(ride)
+                  )
+                ) : (
+                  <>
+                    Ride Available ·{" "}
+                    {ride.time_mode === "asap" ? (
+                      <span className="text-danger">AS SOON AS POSSIBLE</span>
+                    ) : (
+                      whenLine(ride)
+                    )}
+                  </>
+                )}
               </p>
             </div>
-            <div className="mt-2 flex gap-2">
+            <div className="mt-2 flex gap-4">
               {distanceLabel ? (
                 <span className="flex shrink-0 items-center text-[12px] leading-[17px] text-muted">
                   {distanceLabel}
@@ -170,6 +184,7 @@ export function PinSheet({
                   endLabel(ride.to_street, ride.to_city, ride.to_state)
                 }
                 title={`${parsedLabel?.from ?? endLabel(ride.from_street, ride.from_city, ride.from_state)} → ${parsedLabel?.to ?? endLabel(ride.to_street, ride.to_city, ride.to_state)}`}
+                rowGap="gap-4"
                 className="min-w-0 flex-1 text-[12px] text-muted"
               />
             </div>
@@ -178,7 +193,7 @@ export function PinSheet({
         {ride && !ride.is_mine ? (
           <form
             action={startConversation}
-            className="reveal pointer-events-auto mt-3 flex items-center gap-3 rounded-[20px] border border-hairline bg-black py-2 pl-4 pr-2 shadow-[0_8px_32px_rgba(0,0,0,0.45)]"
+            className="reveal liquid-glass pointer-events-auto mt-6 flex items-center gap-3 rounded-[20px] py-2 pl-4 pr-2"
           >
           <input type="hidden" name="rideId" value={ride.id} />
           <input type="hidden" name="body" value={openerFor(ride.type)} />

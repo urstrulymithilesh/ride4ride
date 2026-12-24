@@ -92,10 +92,9 @@ export function PlaceAutocomplete({
    * Dropdown surface. "glass" is the translucent fill used over the map
    * (feed search). "soft" switches to a solid app-black fill with the
    * same border/shadow for lists opening over busy content (form fields,
-   * buttons, text) where see-through rows hurt readability. "glass85"
-   * is "glass" at 85% opacity — the post panel / floating dock material.
+   * buttons, text) where see-through rows hurt readability.
    */
-  surface?: "glass" | "soft" | "glass85";
+  surface?: "glass" | "soft";
   /**
    * When supplied, the glass dropdown is rendered into this container
    * instead of inside the component's own box. This makes the dropdown a
@@ -612,7 +611,7 @@ const DropdownList = ({
 }: {
   ref?: React.Ref<HTMLSpanElement>;
   variant: "default" | "panel";
-  surface: "glass" | "soft" | "glass85";
+  surface: "glass" | "soft";
   portal?: HTMLElement | null;
   listGapClassName: string;
   children: React.ReactNode;
@@ -621,10 +620,8 @@ const DropdownList = ({
   const className =
     variant === "panel"
       ? "block border-t border-hairline"
-      : surface === "glass85"
-        ? `thin-scrollbar absolute top-full z-30 ${listGapClassName} block overflow-y-auto overscroll-contain rounded-xl border border-white/15 glass-dark opacity-85`
-        : surface === "soft"
-          ? "thin-scrollbar absolute top-full z-30 mt-[2px] block overflow-y-auto overscroll-contain rounded-xl border border-white/25 bg-app shadow-[0_18px_40px_-12px_rgba(0,0,0,0.7)]"
+      : surface === "soft"
+        ? "thin-scrollbar absolute top-full z-30 mt-[2px] block overflow-y-auto overscroll-contain rounded-xl border border-white/25 bg-app shadow-[0_18px_40px_-12px_rgba(0,0,0,0.7)]"
         : portaled
           ? "thin-scrollbar absolute z-30 block overflow-y-auto overscroll-contain rounded-xl border border-white/15 glass-dark"
           : `thin-scrollbar absolute top-full z-30 ${listGapClassName} block overflow-y-auto overscroll-contain rounded-xl border border-white/15 glass-dark`;

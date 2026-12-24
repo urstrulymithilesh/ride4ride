@@ -12,7 +12,14 @@ const MIN_PX = 14;
  * Re-fits on webfont swap and window resize. The truncate class stays as
  * the last resort at MIN_PX.
  */
-export function FitHeadline({ text }: { text: string }) {
+export function FitHeadline({
+  text,
+  highlight,
+}: {
+  text: string;
+  /** Substring rendered in danger red (e.g. "AS SOON AS POSSIBLE" in a timing suffix). */
+  highlight?: string;
+}) {
   const ref = useRef<HTMLParagraphElement>(null);
 
   useEffect(() => {
@@ -42,13 +49,25 @@ export function FitHeadline({ text }: { text: string }) {
     };
   }, [text]);
 
+  const cut = highlight ? text.indexOf(highlight) : -1;
+
   return (
     <p
       ref={ref}
       title={text}
       className="mt-1.5 truncate text-[26px] font-semibold leading-tight"
     >
-      <span className="text-success">{text}</span>
+      {highlight && cut >= 0 ? (
+        <>
+          <span className="text-success">{text.slice(0, cut)}</span>
+          <span className="text-danger">{highlight}</span>
+          <span className="text-success">
+            {text.slice(cut + highlight.length)}
+          </span>
+        </>
+      ) : (
+        <span className="text-success">{text}</span>
+      )}
     </p>
   );
 }

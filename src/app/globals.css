@@ -741,25 +741,6 @@ body.r4r-searching [data-offer-feed] {
   }
 }
 
-/* Unopened conversation rows: the hairline border blinks until read. */
-@keyframes unread-border-blink {
-  0%,
-  100% {
-    border-color: rgba(255, 255, 255, 0.55);
-  }
-  50% {
-    border-color: rgba(255, 255, 255, 0.08);
-  }
-}
-.unread-blink {
-  animation: unread-border-blink 2.4s ease-in-out infinite;
-}
-@media (prefers-reduced-motion: reduce) {
-  .unread-blink {
-    animation: none;
-  }
-}
-
 /* Dock unread badge pop-in (scale only — composes with the
    Tailwind translate-x positioning the element already carries). */
 @keyframes badge-pop {
@@ -872,6 +853,29 @@ body.r4r-searching [data-offer-feed] {
 .r4r-pin-label .r4r-pin-when {
   color: rgba(255, 255, 255, 0.55);
   font-weight: 600;
+}
+/* ASAP timing inside the pill: red and blinking so urgency reads at
+   a glance; the separator dot before it stays steady white. */
+.r4r-pin-label .r4r-pin-dot {
+  color: #fff;
+}
+.r4r-pin-label .r4r-pin-asap {
+  color: #ff3b30;
+  animation: r4r-asap-blink 1.6s ease-in-out infinite;
+}
+@keyframes r4r-asap-blink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.3;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .r4r-pin-label .r4r-pin-asap {
+    animation: none;
+  }
 }
 
 /* Offer-tab cluster marker: grey count pill ("8 rides") with the black

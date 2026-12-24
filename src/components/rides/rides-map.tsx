@@ -435,14 +435,25 @@ export function RidesMap({
       const pillFor = (ride: (typeof ordered)[number]["ride"]) => {
         const pill = document.createElement("span");
         pill.className = "r4r-pin-label";
-        // Distance reads bright; the timing half ("• Now") is dimmed.
+        // Distance reads bright; the timing half ("• ASAP") is dimmed.
         if (ride.miles && ride.miles.includes(" • ")) {
           const cut = ride.miles.indexOf(" • ");
           const distEl = document.createElement("span");
           distEl.textContent = ride.miles.slice(0, cut);
           const whenEl = document.createElement("span");
           whenEl.className = "r4r-pin-when";
-          whenEl.textContent = ride.miles.slice(cut);
+          const whenText = ride.miles.slice(cut);
+          if (whenText.trim() === "• ASAP") {
+            const dotEl = document.createElement("span");
+            dotEl.className = "r4r-pin-dot";
+            dotEl.textContent = " • ";
+            const asapEl = document.createElement("span");
+            asapEl.className = "r4r-pin-asap";
+            asapEl.textContent = "ASAP";
+            whenEl.append(dotEl, asapEl);
+          } else {
+            whenEl.textContent = whenText;
+          }
           pill.append(distEl, whenEl);
         } else {
           pill.textContent = ride.miles ?? "ride";

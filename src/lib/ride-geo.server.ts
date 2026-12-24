@@ -7,7 +7,7 @@ import {
   todayInZone,
   timezoneForState,
 } from "@/lib/pickup-tz";
-import { formatClockDots } from "@/lib/utils/format";
+import { formatClockUpper } from "@/lib/utils/format";
 import type { MapRide } from "@/lib/ride-map";
 
 /**
@@ -147,14 +147,14 @@ export interface RideGeoRow {
   ride_time?: string | null;
 }
 
-/** Short timing for pin pills: "Now", "Anytime", or "10.45 am". */
+/** Short timing for pin pills: "ASAP", "Anytime", or "10:45 AM". */
 export function pinWhen(
   time_mode: string | null | undefined,
   ride_time: string | null | undefined,
 ): string | null {
-  if (time_mode === "at" && ride_time) return formatClockDots(ride_time);
+  if (time_mode === "at" && ride_time) return formatClockUpper(ride_time);
   if (time_mode === "anytime") return "Anytime";
-  if (time_mode === "asap") return "Now";
+  if (time_mode === "asap") return "ASAP";
   return null;
 }
 
@@ -176,7 +176,7 @@ export function buildMapRides(rows: RideGeoRow[]): MapRide[] {
     // straight-line estimate (city-center to city-center would read
     // shorter than the real route). Null distance = timing-only pill.
     const miles = pinMiles(row.distance_meters);
-    // Pin pill reads "2.0 miles • Now" — distance plus timing. Future
+    // Pin pill reads "2.0 miles • ASAP" — distance plus timing. Future
     // ride dates show the day instead of the time ("Tomorrow", "Nov 20");
     // the pill becomes regular on its own once that day arrives, because
     // this comparison runs on every render. Days are pickup-local, and

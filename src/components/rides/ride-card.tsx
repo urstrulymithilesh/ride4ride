@@ -1,7 +1,7 @@
 import { FitHeadline } from "@/components/rides/fit-headline";
 import { parseRouteLabelPrefix } from "@/lib/route-label";
 import { RouteTimeline } from "@/components/rides/route-timeline";
-import { abbreviateStreet, formatClockDots, formatMiles, formatPlace, formatPostedAt } from "@/lib/utils/format";
+import { abbreviateStreet, formatClockUpper, formatMiles, formatPlace, formatPostedAt } from "@/lib/utils/format";
 
 /**
  * The subset of `rides` shown on a public card. Deliberately NO address /
@@ -86,14 +86,14 @@ export function RideCard({
       ? "Ride available"
       : "Need ride";
   const headline = `${base}${miles ? ` for ${miles}` : ""}`;
-  // Timing folds into the headline: ", @1.45 pm" for a set time,
-  // "- now" for asap, "- anytime" for flexible.
+  // Timing folds into the headline: ", @1:45 PM" for a set time,
+  // "- AS SOON AS POSSIBLE" for asap, "- anytime" for flexible.
   const timingSuffix =
     ride.time_mode === "at" && ride.ride_time
-      ? `, @${formatClockDots(ride.ride_time)}`
+      ? `, @${formatClockUpper(ride.ride_time)}`
       : ride.time_mode === "anytime"
         ? " - Anytime"
-        : " - Now";
+        : " - AS SOON AS POSSIBLE";
   const noteText =
     parseRouteLabelPrefix(ride.description)?.note ??
     ride.description?.trim() ??
@@ -113,7 +113,10 @@ export function RideCard({
       </div>
       {/* Always a single sentence: shrinks to fit, ellipsis only if it
           still overflows at the minimum size. */}
-      <FitHeadline text={`${headline}${timingSuffix}`} />
+      <FitHeadline
+        text={`${headline}${timingSuffix}`}
+        highlight={ride.time_mode === "asap" ? "AS SOON AS POSSIBLE" : undefined}
+      />
       <div className="mt-1.5 text-[13px] text-content/80">
         <RouteTimeline from={fromLabel} to={toLabel} />
       </div>

@@ -31,13 +31,9 @@ export function formatClock(hhmm: string): string {
   return `${h24 % 12 || 12}:${m[2]} ${suffix}`;
 }
 
-/** 'HH:MM' 24h -> 'h.mm am', e.g. "13:45" -> "1.45 pm" (card headline). */
-export function formatClockDots(hhmm: string): string {
-  const m = /^([01][0-9]|2[0-3]):([0-5][0-9])$/.exec(hhmm.trim());
-  if (!m) return hhmm;
-  const h24 = Number(m[1]);
-  const suffix = h24 < 12 ? "am" : "pm";
-  return `${h24 % 12 || 12}.${m[2]} ${suffix}`;
+/** 'HH:MM' 24h -> 'h:mm AM', e.g. "13:45" -> "1:45 PM" (card headline). */
+export function formatClockUpper(hhmm: string): string {
+  return formatClock(hhmm).replace(/\b(am|pm)$/i, (s) => s.toUpperCase());
 }
 
 /** Posted time, e.g. "Today • 10:05 am". Days compare in server time. */

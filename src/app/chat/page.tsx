@@ -79,7 +79,6 @@ export default async function MessagesPage() {
               } align="left" />
         <ChatList
           items={[]}
-          currentUserId={user.id}
           emptyState={
             <EmptyState
               tone="danger"
@@ -103,7 +102,6 @@ export default async function MessagesPage() {
               } align="left" />
         <ChatList
           items={[]}
-          currentUserId={user.id}
           emptyState={
             <EmptyState
               title="No conversations yet."
@@ -233,7 +231,7 @@ export default async function MessagesPage() {
                   Chats
                 </span>
               } align="left" />
-      <ChatList items={items} currentUserId={user.id} />
+      <ChatList items={items} />
     </main>
   );
 }

@@ -1,7 +1,4 @@
-import {
-  RideListCardSkeleton,
-  Skeleton,
-} from "@/components/ui/skeleton";
+import { RideListCardSkeleton } from "@/components/ui/skeleton";
 
 /** Ride-available board loading fallback: sticky search skeleton + list cards. */
 export default function Loading() {
@@ -13,7 +10,18 @@ export default function Loading() {
     >
       <span className="sr-only">Loading…</span>
       <div className="liquid-glass absolute inset-x-0 top-0 z-30 border-x-0 border-t-0 border-b border-hairline px-3 pb-2 pt-[calc(0.75rem+env(safe-area-inset-top))] [&::before]:hidden">
-        <Skeleton className="h-[73px] w-full rounded-[12px]" />
+        <div aria-hidden="true" className="flex items-stretch">
+          <div className="flex shrink-0 flex-col items-center pb-[15px] pt-[15px]">
+            <span className="skeleton block size-1.5 rounded-full" />
+            <span className="w-px flex-1 bg-white/25" />
+            <span className="skeleton block size-1.5 rounded-full" />
+          </div>
+          <div className="ml-2 flex min-w-0 flex-1 flex-col">
+            <span className="skeleton block h-9 w-full" />
+            <div className="h-[0.5px] bg-white/15" />
+            <span className="skeleton block h-9 w-full" />
+          </div>
+        </div>
       </div>
       <ul aria-hidden="true" className="scroll-region flex min-h-0 flex-1 flex-col gap-3 px-4 pt-[calc(105.5px+env(safe-area-inset-top,0px))] pb-[calc(82px+env(safe-area-inset-bottom,0px))]">
         {[0, 1, 2, 3].map((i) => (

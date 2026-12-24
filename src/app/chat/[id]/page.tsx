@@ -16,12 +16,8 @@ import { PROMPT_NO, PROMPT_OFFER_OWNER, PROMPT_YES } from "@/lib/chat";
 import { fetchRideTypeAndOwner } from "@/lib/ride-types";
 import { getAuthPhone } from "@/lib/user-phone";
 import { drivingDistanceMeters } from "@/lib/geocoding";
-import {
-  formatClock,
-  formatMiles,
-  formatPhoneDisplay,
-  formatRideWhen,
-} from "@/lib/utils/format";
+import { whenLine } from "@/lib/when-line";
+import { formatMiles, formatPhoneDisplay } from "@/lib/utils/format";
 import { HailPersonIcon } from "@/components/places/search-icons";
 import { CAR_GLYPH_PATH } from "@/lib/marker-art";
 import type {
@@ -206,13 +202,13 @@ export default async function ConversationPage({
         type: fb.type,
         owner_id: fb.ownerId,
         from_city: "",
-        from_state: "",
+        from_state: fb.fromState,
         to_city: "",
         to_state: "",
         distance_meters: null,
-        ride_date: null,
-        time_mode: "anytime",
-        ride_time: null,
+        ride_date: fb.rideDate,
+        time_mode: fb.timeMode,
+        ride_time: fb.rideTime,
       };
     }
   }
@@ -360,20 +356,12 @@ export default async function ConversationPage({
   const rideDistance = ride
     ? formatMiles(ride.distance_meters ?? coordDistanceMeters)
     : null;
-  const rideSubtitle = ride
-    ? [
-        formatRideWhen(ride.ride_date, ride.from_state),
-        ride.time_mode === "at" && ride.ride_time
-          ? formatClock(ride.ride_time).replace(/\b(am|pm)$/i, (s) =>
-              s.toUpperCase(),
-            )
-          : ride.time_mode === "anytime"
-            ? "Anytime"
-            : null,
-      ]
-        .filter(Boolean)
-        .join(" • ")
-    : "";
+  // Same timing line as the cards (whenLine): asap stands alone as
+  // "AS SOON AS POSSIBLE" (rendered red, like ride-list-card);
+  // otherwise "Day · Time". The previous hand-rolled subtitle dropped
+  // asap entirely and mislabeled fallback rides "Today • Anytime".
+  const rideSubtitle = ride ? whenLine(ride) : "";
+  const subtitleUrgent = ride?.time_mode === "asap";
 
   // The other person's role icon in the pill: hail when they need a
   // ride, car when they're driving. The post owner carries the
@@ -503,6 +491,7 @@ export default async function ConversationPage({
             currentUserId={user.id}
             otherName={otherName}
             subtitle={rideSubtitle || undefined}
+            subtitleUrgent={subtitleUrgent}
             distance={rideDistance ?? undefined}
             initialReveal={revealProps.initialReveal}
             initialAddresses={revealProps.initialAddresses}

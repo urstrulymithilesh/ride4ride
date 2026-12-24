@@ -1,14 +1,20 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
+import {
+  useActionState,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { createPortal, useFormStatus } from "react-dom";
 import { usePathname } from "next/navigation";
 import { submitQuickPost } from "@/app/rides/actions";
 import { PlaceAutocomplete } from "@/components/places/place-autocomplete";
-import { ClearIcon } from "@/components/places/search-icons";
+import { ClearIcon, SearchIcon } from "@/components/places/search-icons";
 import { FormStatus } from "@/components/ui/form-status";
 import { RouteTimeline } from "@/components/rides/route-timeline";
-import { addDays, formatMonthDay } from "@/lib/pickup-tz";
+import { addDays } from "@/lib/pickup-tz";
 
 /**
  * Post draft: everything the wizard holds, so a signed-out submit can
@@ -79,20 +85,49 @@ function LoopColumn({
   value,
   onPick,
   loop = true,
+  align = "center",
+  className,
+  isOptionDisabled,
+  onCenteredDisabledChange,
 }: {
   label: string;
   options: string[];
   value: string;
   onPick: (v: string) => void;
+  /** Greyed-out, unselectable rows (e.g. past times for today). */
+  isOptionDisabled?: (option: string) => boolean;
+  /** Reports whether the row currently centered is disabled, so
+   *  hosts can disable confirm while an invalid row is centered. */
+  onCenteredDisabledChange?: (disabled: boolean) => void;
   /** False for the 2-option AM/PM column: just the two rows, no
    *  looping copies (spacer rows above/below let either center). */
   loop?: boolean;
+  /** Horizontal row alignment (date labels right-align toward the
+   *  hour column so their edge stays put while scrolling). */
+  align?: "center" | "right";
+  /** Root flex sizing override (default equal flex-1 columns). */
+  className?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   // Row index (across all copies) sitting at the wheel's center.
   // Only that copy highlights — other copies of the same value
   // (AM/PM repeats every 2 rows) stay dim like any neighbor.
   const [centerIdx, setCenterIdx] = useState(-1);
+  const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const reportedCenterDisabled = useRef<boolean | null>(null);
+  const reportCenterDisabled = (disabled: boolean) => {
+    if (reportedCenterDisabled.current !== disabled) {
+      reportedCenterDisabled.current = disabled;
+      onCenteredDisabledChange?.(disabled);
+    }
+  };
+
+  useEffect(
+    () => () => {
+      if (settleTimer.current) clearTimeout(settleTimer.current);
+    },
+    [],
+  );
 
   // Enough copies to scroll indefinitely at any option count: the
   // 2-option AM/PM set needs many more repeats than hour/minute.
@@ -111,6 +146,9 @@ function LoopColumn({
       el.scrollTop =
         target.offsetTop - el.clientHeight / 2 + target.clientHeight / 2;
       setCenterIdx(idx);
+      reportCenterDisabled(
+        isOptionDisabled?.(options[idx % options.length]) ?? false,
+      );
     }
     // Mount-only centering; afterwards the user owns the scroll.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -138,34 +176,85 @@ function LoopColumn({
     });
     if (nearest >= 0) {
       setCenterIdx((prev) => (prev === nearest ? prev : nearest));
-      // Wheel selection follows the centered row while scrolling.
+      // Wheel selection follows the centered row while scrolling
+      // (but never lands on a disabled row, e.g. a past time).
       const centered = options[nearest % options.length];
-      if (centered && centered !== value) onPick(centered);
+      if (centered && centered !== value && !isOptionDisabled?.(centered))
+        onPick(centered);
+      if (centered)
+        reportCenterDisabled(isOptionDisabled?.(centered) ?? false);
+    }
+    // If scrolling settles with a disabled row in the center bar
+    // (e.g. a past hour for today), snap back to the nearest
+    // selectable row instead of resting on the greyed-out value.
+    if (isOptionDisabled) {
+      if (settleTimer.current) clearTimeout(settleTimer.current);
+      settleTimer.current = setTimeout(() => {
+        const el2 = ref.current;
+        if (!el2) return;
+        const items = el2.querySelectorAll("[data-loop-item]");
+        const c = el2.scrollTop + el2.clientHeight / 2;
+        let near = -1;
+        let best2 = Infinity;
+        items.forEach((it, i) => {
+          const t = it as HTMLElement;
+          const d = Math.abs(t.offsetTop + t.clientHeight / 2 - c);
+          if (d < best2) {
+            best2 = d;
+            near = i;
+          }
+        });
+        if (near < 0 || !isOptionDisabled(options[near % options.length]))
+          return;
+        let target = -1;
+        let best3 = Infinity;
+        items.forEach((it, i) => {
+          if (isOptionDisabled(options[i % options.length])) return;
+          const d = Math.abs(i - near);
+          if (d < best3) {
+            best3 = d;
+            target = i;
+          }
+        });
+        const t = items[target] as HTMLElement | undefined;
+        if (t) {
+          el2.scrollTo({
+            top: t.offsetTop - el2.clientHeight / 2 + t.clientHeight / 2,
+            behavior: "smooth",
+          });
+        }
+      }, 120);
     }
   };
 
   return (
-    <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+    <div
+      className={`flex min-w-0 flex-col overflow-hidden ${className ?? "flex-1"}`}
+    >
       <p className="sr-only">{label}</p>
       <div
         ref={ref}
         role="listbox"
         aria-label={label}
         onScroll={onScroll}
-        className="no-scrollbar relative min-h-0 flex-1 overflow-y-auto overscroll-contain [mask-image:linear-gradient(to_bottom,transparent,black_30%,black_70%,transparent)]"
+        className="no-scrollbar relative min-h-0 flex-1 overflow-y-auto overscroll-contain [scroll-snap-type:y_mandatory] [mask-image:linear-gradient(to_bottom,transparent,black_30%,black_70%,transparent)]"
       >
-        {Array.from({ length: COPIES }).map((_, copy) => (
-          <div key={copy} className="flex flex-col">
-            {!loop ? (
-              <span aria-hidden="true" className="h-[54px] shrink-0" />
-            ) : null}
-            {options.map((o, oi) => (
+        {!loop ? (
+          <span aria-hidden="true" className="block h-11 shrink-0" />
+        ) : null}
+        {Array.from({ length: COPIES }).flatMap((_, copy) =>
+          options.map((o, oi) => {
+            const disabledOpt = isOptionDisabled?.(o) ?? false;
+            const isCenter =
+              o === value && centerIdx === copy * options.length + oi;
+            return (
               <button
                 key={`${copy}-${o}`}
                 type="button"
                 data-loop-item
                 role="option"
                 aria-selected={o === value}
+                disabled={disabledOpt}
                 onClick={(e) => {
                   onPick(o);
                   // Wheel behavior: tapping a visible row scrolls it
@@ -181,20 +270,22 @@ function LoopColumn({
                     });
                   }
                 }}
-                className={`flex min-h-[54px] shrink-0 items-center justify-center text-[28.5px] leading-none transition-[color] duration-150 ${
-                  o === value && centerIdx === copy * options.length + oi
-                    ? "font-semibold text-white"
-                    : "text-white/35 hover:text-white/70"
+                className={`flex min-h-11 w-full shrink-0 snap-center items-center ${align === "right" ? "justify-end pr-3 text-right text-[13px]" : "justify-center text-center text-lg"} whitespace-nowrap leading-none transition-[color] duration-150 ${
+                  disabledOpt
+                    ? "text-white/15"
+                    : isCenter
+                      ? "font-semibold text-white"
+                      : "text-white/35 hover:text-white/70"
                 }`}
               >
                 {o}
               </button>
-            ))}
-            {!loop ? (
-              <span aria-hidden="true" className="h-[54px] shrink-0" />
-            ) : null}
-          </div>
-        ))}
+            );
+          }),
+        )}
+        {!loop ? (
+          <span aria-hidden="true" className="block h-11 shrink-0" />
+        ) : null}
       </div>
     </div>
   );
@@ -569,7 +660,8 @@ export function QuickPost({
     initialDraft?.postMode ?? null,
   );
   const [timing, setTiming] = useState<"asap" | "anytime" | "at" | null>(
-    initialDraft?.timing ?? null,
+    // "anytime" is no longer offered; stale drafts restore unpicked.
+    initialDraft?.timing === "anytime" ? null : (initialDraft?.timing ?? null),
   );
   // Controlled address fields so they can carry the shared autocomplete.
   // Address picks fill the complete address; the action geocodes it.
@@ -581,12 +673,6 @@ export function QuickPost({
     "today" | "tomorrow" | "custom"
   >(initialDraft?.dateOption ?? "today");
   const [customDate, setCustomDate] = useState(initialDraft?.customDate ?? "");
-  // Calendar popover month cursor (YYYY-MM); starts at the picked
-  // date's month, else the earliest selectable month.
-  const [calCursor, setCalCursor] = useState(
-    () =>
-      (initialDraft?.customDate || addDays(deviceToday(), 2)).slice(0, 7),
-  );
   // Tracks a submitted form so the action outcome (success navigation or
   // terminal error) can clear the saved draft exactly once. A ref, not
   // state: flipping state here would cascade renders.
@@ -612,15 +698,20 @@ export function QuickPost({
   const [draftHour, setDraftHour] = useState(hour);
   const [draftMinute, setDraftMinute] = useState(minute);
   const [draftAmpm, setDraftAmpm] = useState(ampm);
+  const [draftDate, setDraftDate] = useState("");
+  // Per-column: is a disabled (past) row currently centered in the
+  // wheel? Any true disables the ✓ until scrolling settles valid.
+  const [centerDisabled, setCenterDisabled] = useState({
+    hour: false,
+    minute: false,
+    ampm: false,
+  });
   const [clockOpen, setClockOpen] = useState(false);
-  const [dateOpen, setDateOpen] = useState(false);
   // Either address dropdown being popped up hides the close X below
   // the card (both fields share this flag via onOpenChange); the
-  // time picker and calendar popovers hide it too (they overlap
-  // the X's spot).
+  // combined date+time wheel hides it too (it overlaps the X's spot).
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const clockBoxRef = useRef<HTMLDivElement>(null);
-  const dateBoxRef = useRef<HTMLDivElement>(null);
   // Note box auto-grows with its content — no internal scrolling.
   const noteRef = useRef<HTMLTextAreaElement | null>(null);
   const autosizeNote = () => {
@@ -640,41 +731,64 @@ export function QuickPost({
     document.addEventListener("pointerdown", onDown);
     return () => document.removeEventListener("pointerdown", onDown);
   }, [clockOpen]);
-  useEffect(() => {
-    if (!dateOpen) return;
-    const onDown = (e: PointerEvent) => {
-      if (!dateBoxRef.current?.contains(e.target as Node))
-        setDateOpen(false);
-    };
-    document.addEventListener("pointerdown", onDown);
-    return () => document.removeEventListener("pointerdown", onDown);
-  }, [dateOpen]);
   const rideTime24 = (() => {
     const h = parseInt(hour, 10) % 12;
     return `${String(ampm === "pm" ? h + 12 : h).padStart(2, "0")}:${minute}`;
   })();
   const HOURS = Array.from({ length: 12 }, (_, i) => String(i + 1));
-  const MINUTES = Array.from({ length: 60 }, (_, i) =>
-    String(i).padStart(2, "0"),
+  const MINUTES = Array.from({ length: 12 }, (_, i) =>
+    String(i * 5).padStart(2, "0"),
   );
-  const displayTime = `${hour}:${minute} ${ampm}`;
+  const displayTime = `${hour}:${minute} ${ampm.toUpperCase()}`;
 
-  // Calendar popover math: earliest selectable day is the existing
-  // custom-date floor (day-after-tomorrow), same as the old input.
-  const calMin = addDays(deviceToday(), 2);
-  const [calY, calM] = calCursor.split("-").map(Number);
-  const calFirstDow = new Date(Date.UTC(calY, calM - 1, 1)).getUTCDay();
-  const calDaysInMonth = new Date(Date.UTC(calY, calM, 0)).getUTCDate();
-  const calMonthLabel = new Date(Date.UTC(calY, calM - 1, 1)).toLocaleDateString(
-    "en-US",
-    { month: "long", year: "numeric", timeZone: "UTC" },
-  );
-  const shiftCalMonth = (delta: number) =>
-    setCalCursor((prev) => {
-      const [y, m] = prev.split("-").map(Number);
-      const t = y * 12 + (m - 1) + delta;
-      return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, "0")}`;
-    });
+  // Combined wheel's date column: the next 30 days starting today
+  // ("Today", "Tomorrow", then "Wed, Dec 23" style). The currently
+  // selected date as ISO, for snapshotting the wheel draft on open.
+  const todayISO = deviceToday();
+  // Past-time guard for the wheel: when the picked date is today,
+  // times already past are greyed out and unselectable.
+  const nowMinsOfDay = now.getHours() * 60 + now.getMinutes();
+  const minsOfDay = (h: string, min: string, ap: string) =>
+    ((parseInt(h, 10) % 12) + (ap === "pm" ? 12 : 0)) * 60 + parseInt(min, 10);
+  const timeIsPast = (h: string, min: string, ap: string) =>
+    draftDate === todayISO && minsOfDay(h, min, ap) < nowMinsOfDay;
+  const draftIsPast = timeIsPast(draftHour, draftMinute, draftAmpm);
+  const selectedISO = () =>
+    dateOption === "today"
+      ? todayISO
+      : dateOption === "tomorrow"
+        ? addDays(todayISO, 1)
+        : customDate || addDays(todayISO, 2);
+  const {
+    labels: dateLabels,
+    labelByISO: dateLabelByISO,
+    isoByLabel: isoByDateLabel,
+  } = useMemo(() => {
+    const base = deviceToday();
+    const labels: string[] = [];
+    const labelByISO: Record<string, string> = {};
+    const isoByLabel: Record<string, string> = {};
+    for (let i = 0; i < 30; i++) {
+      const iso = addDays(base, i);
+      const [y, m, d] = iso.split("-").map(Number);
+      const label =
+        i === 0
+          ? "Today"
+          : i === 1
+            ? "Tomorrow"
+            : new Date(Date.UTC(y, m - 1, d))
+              .toLocaleDateString("en-US", {
+                weekday: "short",
+                month: "short",
+                day: "numeric",
+                timeZone: "UTC",
+              });
+      labels.push(label);
+      labelByISO[iso] = label;
+      isoByLabel[label] = iso;
+    }
+    return { labels, labelByISO, isoByLabel };
+  }, []);
 
   const saveDraft = () => {
     if (!postMode) return;
@@ -685,7 +799,7 @@ export function QuickPost({
       noteValue,
       dateOption,
       customDate,
-      timing: timing ?? "anytime",
+      timing: timing ?? "at",
       hour,
       minute,
       ampm,
@@ -738,11 +852,15 @@ export function QuickPost({
   // the post-login restore.
   useEffect(() => {
     if (!submittedRef.current) return;
-    submittedRef.current = false;
+    // Only release the submit lock on a terminal outcome. (This effect
+    // also re-runs when onDone's identity changes mid-flight; releasing
+    // then would let a second tap submit a duplicate post.)
     if (state.ok && state.rideId) {
+      submittedRef.current = false;
       clearDraft();
       onDone?.();
     } else if (state.error || state.fieldErrors) {
+      submittedRef.current = false;
       clearDraft();
     }
   }, [state, onDone]);
@@ -793,7 +911,15 @@ export function QuickPost({
             <div data-quickpost-panel className="animate-panel-in glass-dark relative overscroll-contain rounded-[18px] border border-white/15 p-6 opacity-90 sm:p-12">
             <form
               action={formAction}
-              onSubmit={() => {
+              onSubmit={(e) => {
+                // Re-entry guard: a fast second tap/Enter before the
+                // pending state disables Post must not dispatch a
+                // second action (duplicate posts). The lock releases
+                // only on a terminal outcome (effect above).
+                if (submittedRef.current) {
+                  e.preventDefault();
+                  return;
+                }
                 submittedRef.current = true;
                 saveDraft();
               }}
@@ -836,7 +962,7 @@ export function QuickPost({
                 </div>
               ) : null}
               <input type="hidden" name="postMode" value={postMode ?? "need"} />
-              <input type="hidden" name="timing" value={timing ?? "anytime"} />
+              <input type="hidden" name="timing" value={timing ?? "at"} />
               <input type="hidden" name="ride_time" value={rideTime24} />
               <input type="hidden" name="date_option" value={dateOption} />
               <input
@@ -888,9 +1014,12 @@ export function QuickPost({
                       <span className="r4r-route-dot r4r-route-dot-late size-1.5 rounded-full border border-white/50" />
                     </div>
                     <div
-                      className={`flex min-w-0 flex-1 flex-col ${postMode === "give" ? "gap-4" : "gap-2"}`}
+                      className={`flex min-w-0 flex-1 flex-col ${postMode === "give" ? "gap-8" : "gap-4"}`}
                     >
                   <fieldset className="flex items-center rounded-lg border border-white/15 px-2 py-1 sm:py-3">
+                    <span className="ml-1 mr-0.5 shrink-0 text-faint">
+                      <SearchIcon size={20} />
+                    </span>
                     {postMode === "give" ? (
                       <PlaceAutocomplete
                         name="from_address"
@@ -900,12 +1029,11 @@ export function QuickPost({
                         minLength={5}
                         listGapClassName="mt-1"
                         onOpenChange={setDropdownOpen}
-                        surface="glass85"
                         placeholder={addrPlaceholder}
                         ariaLabel="Pickup place"
                         kind="all"
                         variant="default"
-                        inputClassName="input min-h-[44px] py-2.5 border-0 bg-transparent px-1 text-left text-base placeholder:truncate placeholder:text-[11px] sm:placeholder:text-xs"
+                        inputClassName="input min-h-[44px] py-2.5 border-0 bg-transparent px-1 text-left text-base placeholder:text-left placeholder:truncate placeholder:text-[11px] sm:placeholder:text-xs"
                       />
                     ) : (
                       <PlaceAutocomplete
@@ -916,13 +1044,12 @@ export function QuickPost({
                         minLength={5}
                         listGapClassName="mt-1"
                         onOpenChange={setDropdownOpen}
-                        surface="glass85"
                         placeholder={addrPlaceholder}
                         ariaLabel="Pickup address"
                         fillTransform={shortenPickedAddress}
                         source="address"
                         nearViewer
-                        inputClassName="input min-h-[44px] py-2.5 border-0 bg-transparent px-1 text-left text-base placeholder:truncate placeholder:text-[10px]"
+                        inputClassName="input min-h-[44px] py-2.5 border-0 bg-transparent px-1 text-left text-base placeholder:text-left placeholder:truncate placeholder:text-[10px]"
                       />
                     )}
                   </fieldset>
@@ -932,6 +1059,9 @@ export function QuickPost({
                     </p>
                   ) : null}
                   <fieldset className="flex items-center rounded-lg border border-white/15 px-2 py-1 sm:py-3">
+                    <span className="ml-1 mr-0.5 shrink-0 text-faint">
+                      <SearchIcon size={20} />
+                    </span>
                     {postMode === "give" ? (
                       <PlaceAutocomplete
                         name="to_address"
@@ -941,12 +1071,11 @@ export function QuickPost({
                         minLength={5}
                         listGapClassName="mt-1"
                         onOpenChange={setDropdownOpen}
-                        surface="glass85"
                         placeholder={addrPlaceholder}
                         ariaLabel="Drop-off place"
                         kind="all"
                         variant="default"
-                        inputClassName="input min-h-[44px] py-2.5 border-0 bg-transparent px-1 text-left text-base placeholder:truncate placeholder:text-[11px] sm:placeholder:text-xs"
+                        inputClassName="input min-h-[44px] py-2.5 border-0 bg-transparent px-1 text-left text-base placeholder:text-left placeholder:truncate placeholder:text-[11px] sm:placeholder:text-xs"
                       />
                     ) : (
                       <PlaceAutocomplete
@@ -957,12 +1086,11 @@ export function QuickPost({
                         minLength={5}
                         listGapClassName="mt-1"
                         onOpenChange={setDropdownOpen}
-                        surface="glass85"
                         placeholder={addrPlaceholder}
                         ariaLabel="Drop-off address"
                         fillTransform={shortenPickedAddress}
                         source="address"
-                        inputClassName="input min-h-[44px] py-2.5 border-0 bg-transparent px-1 text-left text-base placeholder:truncate placeholder:text-[10px]"
+                        inputClassName="input min-h-[44px] py-2.5 border-0 bg-transparent px-1 text-left text-base placeholder:text-left placeholder:truncate placeholder:text-[10px]"
                       />
                     )}
                   </fieldset>
@@ -984,164 +1112,27 @@ export function QuickPost({
 
               {step === 2 ? (
                 <>
-                  <div
-                    ref={dateBoxRef}
-                    className="relative flex gap-2"
-                    role="group"
-                    aria-label="Ride date"
-                  >
-                    {(
-                      ["today", "tomorrow", "custom"] as const
-                    ).map((o) => (
+                  <div className="relative" ref={clockBoxRef}>
+                    <div
+                      className="flex flex-col gap-6"
+                      role="group"
+                      aria-label="Date and time"
+                    >
                       <button
-                        key={o}
                         type="button"
                         onClick={() => {
-                          setDateOption(o);
-                          // "now" only exists for today — leaving it would
-                          // submit an impossible combo.
-                          if (o !== "today")
-                            setTiming((t) => (t === "asap" ? null : t));
-                          if (o === "custom") {
-                            // Open the calendar like the time picker;
-                            // re-tapping Set Date closes it.
-                            setCalCursor(
-                              (customDate || calMin).slice(0, 7),
-                            );
-                            setDateOpen((v) =>
-                              dateOption === "custom" ? !v : true,
-                            );
-                          } else {
-                            setDateOpen(false);
-                          }
+                          // ASAP is today-only, so it also pins the date.
+                          setDateOption("today");
+                          setCustomDate("");
+                          setTiming("asap");
+                          setClockOpen(false);
                         }}
-                        aria-pressed={dateOption === o}
-                        className={`${pill(dateOption === o)} flex min-h-10 flex-1 items-center justify-center sm:min-h-11`}
+                        aria-pressed={timing === "asap"}
+                        className={`${pill(timing === "asap")} flex min-h-[54px] flex-1 items-center justify-center sm:min-h-[70px]`}
                       >
-                        {o === "today"
-                          ? "Today"
-                          : o === "tomorrow"
-                            ? "Tomorrow"
-                            : customDate
-                              ? formatMonthDay(customDate)
-                              : "Set Date"}
+                        AS SOON AS POSSIBLE
                       </button>
-                    ))}
-                    {dateOption === "custom" && dateOpen ? (
-                      <div
-                        role="dialog"
-                        aria-label="Pick a date"
-                        className="animate-popover-in absolute right-0 top-full z-50 mt-1 w-[280px] max-w-full rounded-xl border border-white/25 bg-app/60 p-3 shadow-[0_18px_40px_-12px_rgba(0,0,0,0.7),inset_0_1px_0_rgba(255,255,255,0.12)] backdrop-blur-xl backdrop-saturate-150"
-                      >
-                        <div className="flex items-center justify-between">
-                          <button
-                            type="button"
-                            aria-label="Previous month"
-                            disabled={calCursor <= calMin.slice(0, 7)}
-                            onClick={() => shiftCalMonth(-1)}
-                            className="flex size-9 items-center justify-center rounded-lg text-lg leading-none text-muted transition-[transform,background-color,color] duration-150 hover:bg-white/10 hover:text-content active:scale-95 disabled:pointer-events-none disabled:opacity-30"
-                          >
-                            ‹
-                          </button>
-                          <p aria-live="polite" className="text-sm font-semibold">
-                            {calMonthLabel}
-                          </p>
-                          <button
-                            type="button"
-                            aria-label="Next month"
-                            onClick={() => shiftCalMonth(1)}
-                            className="flex size-9 items-center justify-center rounded-lg text-lg leading-none text-muted transition-[transform,background-color,color] duration-150 hover:bg-white/10 hover:text-content active:scale-95"
-                          >
-                            ›
-                          </button>
-                        </div>
-                        <div
-                          aria-hidden="true"
-                          className="mt-1 grid grid-cols-7 text-center text-[10px] text-muted"
-                        >
-                          {["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"].map(
-                            (d) => (
-                              <span key={d} className="py-1">
-                                {d}
-                              </span>
-                            ),
-                          )}
-                        </div>
-                        <div className="grid grid-cols-7 gap-1">
-                          {Array.from({ length: calFirstDow }).map((_, i) => (
-                            <span key={`blank-${i}`} />
-                          ))}
-                          {Array.from({ length: calDaysInMonth }).map(
-                            (_, i) => {
-                              const day = i + 1;
-                              const iso = `${calY}-${String(calM).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-                              const disabled = iso < calMin;
-                              const selected = iso === customDate;
-                              return (
-                                <button
-                                  key={iso}
-                                  type="button"
-                                  disabled={disabled}
-                                  aria-pressed={selected}
-                                  aria-label={new Date(
-                                    Date.UTC(calY, calM - 1, day),
-                                  ).toLocaleDateString("en-US", {
-                                    weekday: "long",
-                                    month: "long",
-                                    day: "numeric",
-                                    year: "numeric",
-                                    timeZone: "UTC",
-                                  })}
-                                  onClick={() => {
-                                    setCustomDate(iso);
-                                    setDateOpen(false);
-                                  }}
-                                  className={`flex aspect-square items-center justify-center rounded-full text-sm transition-[transform,background-color,color] duration-150 active:scale-95 ${
-                                    selected
-                                      ? "bg-white font-semibold text-black"
-                                      : disabled
-                                        ? "text-white/20"
-                                        : "text-content hover:bg-white/10"
-                                  }`}
-                                >
-                                  {day}
-                                </button>
-                              );
-                            },
-                          )}
-                        </div>
-                      </div>
-                    ) : null}
-                  </div>
-                  <div className="relative mt-6 sm:mt-12" ref={clockBoxRef}>
-                    <div
-                      className="flex gap-2"
-                      role="group"
-                      aria-label="Timing"
-                    >
-                      {(
-                        [
-                          ...(dateOption === "today"
-                            ? [["asap", "ASAP"] as const]
-                            : []),
-                          ["anytime", "Anytime"],
-                        ] as const
-                      ).map(([value, label]) => (
-                        <button
-                          key={value}
-                          type="button"
-                          onClick={() => {
-                            setTiming(value);
-                            setClockOpen(false);
-                          }}
-                          aria-pressed={timing === value}
-                          className={`${pill(timing === value)} flex min-h-10 flex-1 items-center justify-center sm:min-h-11`}
-                        >
-                          {label}
-                        </button>
-                      ))}
                       <button
-                        key="at"
                         type="button"
                         onClick={() => {
                           if (timing === "at" && clockOpen) {
@@ -1149,6 +1140,7 @@ export function QuickPost({
                             setClockOpen(false);
                             return;
                           }
+                          setDraftDate(selectedISO());
                           setDraftHour(hour);
                           setDraftMinute(minute);
                           setDraftAmpm(ampm);
@@ -1157,37 +1149,60 @@ export function QuickPost({
                         }}
                         aria-pressed={timing === "at"}
                         aria-expanded={timing === "at" && clockOpen}
-                        className={`${pill(timing === "at")} flex min-h-10 flex-1 items-center justify-center sm:min-h-11`}
+                        className={`${pill(timing === "at")} flex min-h-[54px] flex-1 items-center justify-center sm:min-h-[70px]`}
                       >
-                        {timing === "at" ? displayTime : "Set Time"}
+                        {timing === "at"
+                          ? clockOpen
+                            ? // Live-preview the wheel draft as it scrolls.
+                              `${dateLabelByISO[draftDate] ?? "Date and Time"} · ${draftHour}:${draftMinute} ${draftAmpm.toUpperCase()}`
+                            : `${dateLabelByISO[selectedISO()] ?? "Date and Time"} · ${displayTime}`
+                          : "Date and Time"}
                       </button>
                     </div>
                     {timing === "at" && clockOpen ? (
-                      <div className="animate-popover-in absolute right-0 top-full z-50 mt-1.5 flex w-[390px] max-w-full flex-col overflow-hidden rounded-[20px] border border-white/25 bg-app/60 p-[15px] shadow-[0_18px_40px_-12px_rgba(0,0,0,0.7),inset_0_1px_0_rgba(255,255,255,0.12)] backdrop-blur-xl backdrop-saturate-150">
+                      <div className="animate-popover-in glass-dark absolute right-0 top-full z-50 mt-1.5 flex w-[390px] max-w-full flex-col overflow-hidden rounded-[20px] border border-white/15 p-4">
                         <div className="flex items-center justify-between">
                           <button
                             type="button"
-                            aria-label="Cancel time"
+                            aria-label="Cancel date and time"
                             onClick={() => setClockOpen(false)}
-                            className="flex size-[54px] items-center justify-center rounded-full border border-white/15 bg-white/5 text-white transition-[transform,background-color] duration-150 hover:bg-white/10 active:scale-95"
+                            className="flex size-11 items-center justify-center rounded-full border border-white/15 bg-white/5 text-white transition-[transform,background-color] duration-150 hover:bg-white/10 active:scale-95"
                           >
-                            <ClearIcon size={27} />
+                            <ClearIcon size={18} />
                           </button>
-                          <p className="text-[22.5px] font-semibold">Set Time</p>
+                          <p className="text-sm font-semibold">Date & Time</p>
                           <button
                             type="button"
-                            aria-label="Confirm time"
+                            aria-label="Confirm date and time"
+                            disabled={
+                              draftIsPast ||
+                              centerDisabled.hour ||
+                              centerDisabled.minute ||
+                              centerDisabled.ampm
+                            }
                             onClick={() => {
                               setHour(draftHour);
                               setMinute(draftMinute);
                               setAmpm(draftAmpm);
+                              if (draftDate === todayISO) {
+                                setDateOption("today");
+                                setCustomDate("");
+                              } else if (
+                                draftDate === addDays(todayISO, 1)
+                              ) {
+                                setDateOption("tomorrow");
+                                setCustomDate("");
+                              } else if (draftDate) {
+                                setDateOption("custom");
+                                setCustomDate(draftDate);
+                              }
                               setClockOpen(false);
                             }}
-                            className="flex size-[54px] items-center justify-center rounded-full bg-white text-black transition-transform duration-150 active:scale-95"
+                            className="flex size-11 items-center justify-center rounded-full bg-white text-black transition-transform duration-150 active:scale-95 disabled:pointer-events-none disabled:opacity-40"
                           >
                             <svg
-                              width="30"
-                              height="30"
+                              width="20"
+                              height="20"
                               viewBox="0 0 24 24"
                               fill="none"
                               stroke="currentColor"
@@ -1200,10 +1215,22 @@ export function QuickPost({
                             </svg>
                           </button>
                         </div>
-                        <div className="relative mt-2 flex h-[162px]">
+                        <div className="relative mt-3 flex h-[132px]">
                           <div
                             aria-hidden="true"
-                            className="pointer-events-none absolute inset-x-0 top-1/2 h-[54px] -translate-y-1/2 rounded-full bg-white/10"
+                            className="pointer-events-none absolute inset-x-0 top-1/2 h-11 -translate-y-1/2 rounded-xl border border-hairline"
+                          />
+                          <LoopColumn
+                            label="Date"
+                            loop={false}
+                            align="right"
+                            className="flex-[1.8]"
+                            options={dateLabels}
+                            value={dateLabelByISO[draftDate] ?? dateLabels[0]}
+                            onPick={(label) => {
+                              const iso = isoByDateLabel[label];
+                              if (iso) setDraftDate(iso);
+                            }}
                           />
                           {(
                             [
@@ -1214,15 +1241,44 @@ export function QuickPost({
                             <LoopColumn
                               key={label}
                               label={label}
+                              className="flex-[0.85]"
                               options={[...opts]}
                               value={current}
                               onPick={set}
+                              isOptionDisabled={(o) =>
+                                label === "Hour"
+                                  ? timeIsPast(o, draftMinute, draftAmpm)
+                                  : timeIsPast(draftHour, o, draftAmpm)
+                              }
+                              onCenteredDisabledChange={(d) =>
+                                setCenterDisabled((prev) =>
+                                  label === "Hour"
+                                    ? prev.hour === d
+                                      ? prev
+                                      : { ...prev, hour: d }
+                                    : prev.minute === d
+                                      ? prev
+                                      : { ...prev, minute: d },
+                                )
+                              }
                             />
                           ))}
                           <LoopColumn
                             label="AM/PM"
                             loop={false}
+                            isOptionDisabled={(o) =>
+                              timeIsPast(
+                                draftHour,
+                                draftMinute,
+                                o.toLowerCase(),
+                              )
+                            }
                             options={["AM", "PM"]}
+                            onCenteredDisabledChange={(d) =>
+                              setCenterDisabled((prev) =>
+                                prev.ampm === d ? prev : { ...prev, ampm: d },
+                              )
+                            }
                             value={draftAmpm.toUpperCase()}
                             onPick={(v) =>
                               setDraftAmpm(v.toLowerCase() as "am" | "pm")
@@ -1251,7 +1307,7 @@ export function QuickPost({
                   {/* Confirm summary: what is being posted, in one glance. */}
                   <div
                     title={`${fromValue} → ${toValue}`}
-                    className="rounded-2xl border border-white/15 bg-black/60 px-3 py-2 text-left text-[13px]"
+                    className="glass-dark rounded-2xl border border-white/15 px-3 py-2 text-left text-[13px]"
                   >
                     <p>
                       <span
@@ -1264,18 +1320,21 @@ export function QuickPost({
                         {postMode === "give" ? "Ride Available" : "Need Ride"}
                       </span>{" "}
                       <span className="text-white">
-                        ·{" "}
-                        {dateOption === "today"
-                          ? "Today"
-                          : dateOption === "tomorrow"
-                            ? "Tomorrow"
-                            : customDate || "Pick a date"}{" "}
-                        ·{" "}
-                        {timing === "at"
-                          ? displayTime
-                          : timing === "asap"
-                            ? "ASAP"
-                            : "Anytime"}
+                        {timing === "asap" ? (
+                          <>
+                            · <span className="text-danger">AS SOON AS POSSIBLE</span>
+                          </>
+                        ) : (
+                          <>
+                            ·{" "}
+                            {dateOption === "today"
+                              ? "Today"
+                              : dateOption === "tomorrow"
+                                ? "Tomorrow"
+                                : customDate || "Pick a date"}{" "}
+                            · {displayTime}
+                          </>
+                        )}
                       </span>
                     </p>
                     <RouteTimeline
@@ -1328,10 +1387,8 @@ export function QuickPost({
               type="button"
               onClick={onClose}
               aria-label="Close"
-              className={`glass-dark mx-auto mt-3 flex size-11 shrink-0 items-center justify-center rounded-full border border-white/15 p-0 text-muted opacity-85 transition-[transform,color] duration-150 hover:text-content active:scale-95 active:text-white sm:mt-6 ${
-                dropdownOpen ||
-                  (timing === "at" && clockOpen) ||
-                  (dateOption === "custom" && dateOpen)
+              className={`glass-dark mx-auto mt-3 flex size-11 shrink-0 items-center justify-center rounded-full border border-white/15 p-0 text-muted opacity-90 transition-[transform,color] duration-150 hover:text-content active:scale-95 active:text-white sm:mt-6 ${
+                dropdownOpen || (timing === "at" && clockOpen)
                   ? "invisible pointer-events-none"
                   : ""
               }`}

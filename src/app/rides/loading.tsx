@@ -23,7 +23,15 @@ export default function Loading() {
           </div>
         </div>
       </div>
-      <ul aria-hidden="true" className="scroll-region flex min-h-0 flex-1 flex-col gap-3 px-4 pt-[calc(105.5px+env(safe-area-inset-top,0px))] pb-[calc(82px+env(safe-area-inset-bottom,0px))]">
+      <div
+        aria-hidden="true"
+        className="absolute inset-x-0 top-[calc(105.5px+env(safe-area-inset-top,0px))] z-30 flex gap-2 overflow-x-auto px-4"
+      >
+        {["w-16", "w-16", "w-24", "w-16", "w-40"].map((w, i) => (
+          <span key={i} className={`skeleton block h-9 ${w} shrink-0 rounded-full`} />
+        ))}
+      </div>
+      <ul aria-hidden="true" className="scroll-region flex min-h-0 flex-1 flex-col gap-3 px-4 pt-[calc(153.5px+env(safe-area-inset-top,0px))] pb-[calc(82px+env(safe-area-inset-bottom,0px))]">
         {[0, 1, 2, 3].map((i) => (
           <li key={i}>
             <RideListCardSkeleton />

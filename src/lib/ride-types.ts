@@ -34,9 +34,13 @@ export async function fetchRideTypes(
  * expired ride from the non-owner, the thread still needs its type
  * (role icon, prompt gate), owner id, and coarse timing (so the
  * route pill subtitle stays correct instead of defaulting to
- * "Today • Anytime"). Same coarse-fields-only discipline as
- * fetchRideTypes above — timing/state are public card fields, never
- * address/coordinate columns.
+ * "Today • Anytime"). Also carries the STORED distance_meters (a
+ * public-safe card field, computed once at creation) so an expired
+ * ride's chat keeps showing it from the row instead of recomputing
+ * via Directions on every load — the row survives expiry; only RLS
+ * visibility changes. Same coarse-fields-only discipline as
+ * fetchRideTypes above — timing/state/distance are public card
+ * fields, never address/coordinate columns.
  */
 export async function fetchRideTypeAndOwner(
   rideId: string,
@@ -47,12 +51,14 @@ export async function fetchRideTypeAndOwner(
   rideTime: string | null;
   rideDate: string | null;
   fromState: string;
+  /** Stored creation-time distance; survives expiry with the row. */
+  distanceMeters: number | null;
 } | null> {
   try {
     const admin = createAdminClient();
     const { data } = await admin
       .from("rides")
-      .select("type, owner_id, time_mode, ride_time, ride_date, from_state")
+      .select("type, owner_id, time_mode, ride_time, ride_date, from_state, distance_meters")
       .eq("id", rideId)
       .maybeSingle<{
         type: "offer" | "get";
@@ -61,6 +67,7 @@ export async function fetchRideTypeAndOwner(
         ride_time: string | null;
         ride_date: string | null;
         from_state: string | null;
+        distance_meters: number | null;
       }>();
     if (!data) return null;
     return {
@@ -70,6 +77,7 @@ export async function fetchRideTypeAndOwner(
       rideTime: data.ride_time,
       rideDate: data.ride_date,
       fromState: data.from_state ?? "",
+      distanceMeters: data.distance_meters,
     };
   } catch {
     return null;

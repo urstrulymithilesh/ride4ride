@@ -193,6 +193,9 @@ export default async function ConversationPage({
   // RLS hides expired rides from non-owners: fall back to the coarse
   // type+owner lookup so the role icon/gate still work (same trick
   // as the inbox). Remaining fields stay empty — no address reads.
+  // The stored distance rides along: expiry keeps the row (only
+  // visibility changes), so the chat keeps showing it for free
+  // instead of recomputing via Directions until the chat is purged.
   let ride = rideData;
   if (!ride && convo.ride_id) {
     const fb = await fetchRideTypeAndOwner(convo.ride_id);
@@ -205,7 +208,7 @@ export default async function ConversationPage({
         from_state: fb.fromState,
         to_city: "",
         to_state: "",
-        distance_meters: null,
+        distance_meters: fb.distanceMeters,
         ride_date: fb.rideDate,
         time_mode: fb.timeMode,
         ride_time: fb.rideTime,
@@ -283,6 +286,7 @@ export default async function ConversationPage({
     ]);
 
     if (
+      ride.distance_meters == null &&
       addresses &&
       addresses.from_lat != null &&
       addresses.from_lng != null &&

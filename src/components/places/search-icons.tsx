@@ -24,6 +24,28 @@ export function SearchIcon({ size = 18 }: { size?: number }) {
  * The X that clears a filled search field. One definition so the feed
  * search, popup, and picker can't drift in size or weight.
  */
+/**
+ * The check mark that confirms a pick (date panel ✓). Same stroke
+ * language as ClearIcon so the pair can't drift apart.
+ */
+export function CheckIcon({ size = 16 }: { size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M20 6 9 17l-5-5" />
+    </svg>
+  );
+}
+
 export function ClearIcon({ size = 16 }: { size?: number }) {
   return (
     <svg

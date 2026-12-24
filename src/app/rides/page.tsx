@@ -10,6 +10,7 @@ import type { RideCardData } from "@/components/rides/ride-card";
 import { SearchForm } from "@/components/places/search-form";
 import { RidesMap } from "@/components/rides/rides-map";
 import { OfferList } from "@/components/rides/offer-list";
+import { TimeFilters } from "@/components/rides/time-filters";
 import { EmptyState, EmptyStateLink } from "@/components/ui/empty-state";
 import { buildMapRides } from "@/lib/ride-geo.server";
 import { recordArrival } from "@/lib/arrivals";
@@ -35,6 +36,8 @@ interface Params {
   to?: string;
   airport?: string;
   university?: string;
+  when?: string;
+  time?: string;
 }
 
 /**
@@ -164,6 +167,35 @@ async function FeedInner({
     : undefined;
   const university = uniHit?.title.split("·")[0]?.trim() ?? "";
 
+  // Time filter (?when=asap | YYYY-MM-DD) from the board's floating
+  // chips: ASAP matches time_mode, a date matches ride_date exactly.
+  // Anything else is ignored, never queried.
+  const whenRaw = (sp.when ?? "").trim();
+  const whenFilter =
+    whenRaw === "asap"
+      ? "asap"
+      : /^\d{4}-\d{2}-\d{2}$/.test(whenRaw) &&
+          new Date(`${whenRaw}T00:00:00Z`).toISOString().slice(0, 10) ===
+            whenRaw
+        ? whenRaw
+        : "";
+  // Time-of-day range slider (?time=HH:MM-HH:MM; a bare HH:MM is the
+  // legacy single-thumb form, read as start..23:59): only meaningful
+  // with a date selected; narrows that day to timed posts inside the
+  // range (below). Canonicalized to the range form for the client.
+  const timeRaw = (sp.time ?? "").trim();
+  const timeRange = ((): { start: string; end: string } | null => {
+    if (!whenFilter || whenFilter === "asap") return null;
+    const hm = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+    const hmEnd = /^(?:[01]\d|2[0-3]):[0-5]\d$|^24:00$/;
+    const range = timeRaw.match(/^(\d{2}:\d{2})-(\d{2}:\d{2})$/);
+    if (range && hm.test(range[1]) && hmEnd.test(range[2]) && range[1] <= range[2])
+      return { start: range[1], end: range[2] };
+    if (hm.test(timeRaw)) return { start: timeRaw, end: "24:00" };
+    return null;
+  })();
+  const timeFilter = timeRange ? `${timeRange.start}-${timeRange.end}` : "";
+
   // Build an href preserving current params, dropping empties. Only
   // explicitly typed text travels in URLs. Stays on the current tab's
   // route (/ for hail, /rides for car).
@@ -222,6 +254,20 @@ async function FeedInner({
       .eq("status", "active")
       .gt("expires_at", new Date().toISOString())
       .eq("type", rideType);
+
+    // Time filter applies inside every scope (ANDed with its rules).
+    if (whenFilter === "asap") q = q.eq("time_mode", "asap");
+    else if (whenFilter) {
+      q = q.eq("ride_date", whenFilter);
+      // Slider range: timed posts inside it, plus flexible (anytime)
+      // posts that day. ASAP posts are "now", not at a chosen time.
+      if (timeRange)
+        q = q.or(
+          // 24:00 is the slider's inclusive midnight end; stored ride
+          // times top out at 23:59, so clamp the SQL bound to that.
+          `and(time_mode.eq.at,ride_time.gte.${timeRange.start},ride_time.lte.${timeRange.end === "24:00" ? "23:59" : timeRange.end}),time_mode.eq.anytime`,
+        );
+    }
 
     if (scope === "route") {
       const fromTokens = endTokens(from);
@@ -397,15 +443,18 @@ async function FeedInner({
           />
         </div>
 
+        <TimeFilters value={whenFilter} timeValue={timeFilter} />
+
         {/* Scroll region runs the full board height BEHIND the glass
-            header and dock, so posts blur as they pass under both
-            (the glass backdrop-filters finally have moving content
-            to refract). Top padding = header height (12px top pad +
-            72.5px search rows/divider + 8px bottom pad + 1px hairline
-            + safe-area) + 12px gap, so the first post rests below the
-            divider; bottom padding = dock height + 12px gap, so the
-            last post rests above the dock at scroll end. */}
-        <div className="scroll-region min-h-0 flex-1 px-4 pt-[calc(105.5px+env(safe-area-inset-top,0px))] pb-[calc(82px+env(safe-area-inset-bottom,0px))]">
+            header, time filters and dock, so posts blur as they pass
+            under them (the glass backdrop-filters finally have moving
+            content to refract). Top padding = header height (12px top
+            pad + 72.5px search rows/divider + 8px bottom pad + 1px
+            hairline + safe-area) + 12px gap + 36px filter chips +
+            12px gap, so the first post rests below the filters;
+            bottom padding = dock height + 12px gap, so the last post
+            rests above the dock at scroll end. */}
+        <div className="scroll-region min-h-0 flex-1 px-4 pt-[calc(153.5px+env(safe-area-inset-top,0px))] pb-[calc(82px+env(safe-area-inset-bottom,0px))]">
           {ridesError ? (
             <div className="flex h-full flex-col justify-center">
               <EmptyState

@@ -407,6 +407,47 @@ select {
     }
   }
 
+  /* Dual-thumb range slider (time range popup): two overlapping
+     range inputs share one custom track drawn by the component;
+     only the thumbs capture the pointer. */
+  .dual-range {
+    -webkit-appearance: none;
+    appearance: none;
+    background: transparent;
+    pointer-events: none;
+  }
+  .dual-range::-webkit-slider-runnable-track {
+    height: 24px;
+    background: transparent;
+  }
+  .dual-range::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    pointer-events: auto;
+    margin-top: 2px;
+    width: 20px;
+    height: 20px;
+    border-radius: 9999px;
+    background: #fff;
+    border: 0;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+    cursor: pointer;
+  }
+  .dual-range::-moz-range-track {
+    height: 24px;
+    background: transparent;
+  }
+  .dual-range::-moz-range-thumb {
+    pointer-events: auto;
+    width: 20px;
+    height: 20px;
+    border-radius: 9999px;
+    background: #fff;
+    border: 0;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+    cursor: pointer;
+  }
+
   /* NOTE: focused/typing fields deliberately keep the exact same shade
      as every other glass surface — no lighter or darker focus variant.
      (Site rule also bans focus rings and edge strokes, so focus reads

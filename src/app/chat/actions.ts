@@ -14,6 +14,7 @@ import {
 } from "@/lib/chat";
 import type { Message, RideReveal } from "@/types";
 import { drivingDistanceMeters } from "@/lib/geocoding";
+import { fetchRideTypeAndOwner } from "@/lib/ride-types";
 import { formatMiles } from "@/lib/utils/format";
 
 /**
@@ -560,6 +561,34 @@ export async function getRouteDistanceLabel(
   const user = await getUser();
   if (!user) return null;
   const supabase = await createClient();
+  // Stored distance wins: never spend a Directions request when the
+  // post already carries one from creation time.
+  const { data: ride } = await supabase
+    .from("rides")
+    .select("distance_meters")
+    .eq("id", rideId)
+    .maybeSingle<{ distance_meters: number | null }>();
+  if (ride?.distance_meters != null) {
+    return formatMiles(ride.distance_meters);
+  }
+  // Expired ride + non-owner: RLS hid the row above, but the stored
+  // distance survives with it until the chat is purged. Participants
+  // only may read that one public-safe field via the coarse-fields
+  // fallback instead of spending a Directions request; anyone else,
+  // and genuinely null distances, fall through to the RLS-gated
+  // coordinate path below.
+  const { data: convo } = await supabase
+    .from("conversations")
+    .select("id")
+    .eq("ride_id", rideId)
+    .or(`participant_one.eq.${user.id},participant_two.eq.${user.id}`)
+    .limit(1);
+  if (convo?.length) {
+    const fb = await fetchRideTypeAndOwner(rideId);
+    if (fb?.distanceMeters != null) {
+      return formatMiles(fb.distanceMeters);
+    }
+  }
   const { data } = await supabase
     .from("ride_locations")
     .select("from_lat, from_lng, to_lat, to_lng")

@@ -45,7 +45,7 @@ export function RouteTimeline({
   to,
   title,
   className = "",
-  rowGap = "gap-2",
+  rowGap = "gap-3",
 }: {
   from: string;
   to: string;

@@ -9,8 +9,7 @@ import { createClient } from "@/lib/supabase/server";
 import type { RideCardData } from "@/components/rides/ride-card";
 import { SearchForm } from "@/components/places/search-form";
 import { RidesMap } from "@/components/rides/rides-map";
-import { OfferList } from "@/components/rides/offer-list";
-import { TimeFilters } from "@/components/rides/time-filters";
+import { OfferBoard } from "@/components/rides/offer-board";
 import { EmptyState, EmptyStateLink } from "@/components/ui/empty-state";
 import { buildMapRides } from "@/lib/ride-geo.server";
 import { recordArrival } from "@/lib/arrivals";
@@ -218,11 +217,14 @@ async function FeedInner({
     return s ? `${base}?${s}` : base;
   };
 
-  // Arrival tracking (T13). Fire before the feed query so a slow or
-  // failing database does not cost us the one signal that tells a dead
-  // link apart from a dead product.
-  const viewer = await getUser();
-  await recordArrival("feed", viewer?.id);
+  // Arrival tracking (T13) runs in parallel with the feed query below:
+  // auth + the arrival insert overlap the query round-trip instead of
+  // preceding it (the query doesn't need the viewer; only the arrival
+  // row and the sheet's is_mine do, both resolved before return).
+  const viewerPromise = getUser();
+  const arrivalPromise = viewerPromise.then((v) =>
+    recordArrival("feed", v?.id),
+  );
 
   const supabase = await createClient();
   // Columns from migration 0019. Factored so the feed can retry without
@@ -255,7 +257,19 @@ async function FeedInner({
       .gt("expires_at", new Date().toISOString())
       .eq("type", rideType);
 
-    // Time filter applies inside every scope (ANDed with its rules).
+    // /rides board: return the latest-posts pool unfiltered (no
+    // place/time/token scopes); OfferBoard filters place+time on
+    // the device for instant results.
+    if (rideType === "offer")
+      return q
+        .order("created_at", { ascending: false })
+        .limit(300)
+        .returns<RideCardData[]>();
+
+    // Time filter applies inside every scope (ANDed with its rules) —
+    // except on /rides, where OfferBoard filters place+time on the
+    // device over the pool returned above (see offer-board.tsx) —
+    // unreachable here since offers returned early.
     if (whenFilter === "asap") q = q.eq("time_mode", "asap");
     else if (whenFilter) {
       q = q.eq("ride_date", whenFilter);
@@ -361,7 +375,12 @@ async function FeedInner({
     const active = opts?.noAirport
       ? scopes.filter((s) => s !== "airport")
       : scopes;
-    const runs = active.length > 0 ? active : (["route"] as const);
+    const runs =
+      rideType === "offer"
+        ? (["route"] as const)
+        : active.length > 0
+          ? active
+          : (["route"] as const);
     const out = await Promise.all(
       runs.map((scope) => buildQuery(columns, scope, opts)),
     );
@@ -378,7 +397,10 @@ async function FeedInner({
       }
     }
     data.sort((a, b) => +new Date(b.created_at) - +new Date(a.created_at));
-    return { data: data.slice(0, 120), error };
+    return {
+      data: data.slice(0, rideType === "offer" ? 300 : 120),
+      error,
+    };
   };
 
   // Capture the error. Discarding it here is how a totally broken database
@@ -419,7 +441,23 @@ async function FeedInner({
     }
   }
 
+  const viewer = await viewerPromise;
+  await arrivalPromise;
+
   const list = rides ?? [];
+
+  // Initial time range (minutes) for the board's instant client-side
+  // filtering; derived from the validated ?time= range above.
+  const initialRange = timeRange
+    ? {
+        start:
+          Number(timeRange.start.split(":")[0]) * 60 +
+          Number(timeRange.start.split(":")[1]),
+        end:
+          Number(timeRange.end.split(":")[0]) * 60 +
+          Number(timeRange.end.split(":")[1]),
+      }
+    : null;
 
   // Ride-available board: no map. Sticky search on top, black page,
   // post cards in a list (tapping one opens the shared PinSheet).
@@ -440,22 +478,12 @@ async function FeedInner({
             toDefault={to}
             bottomDropdownAnchorSelector="[data-rides-header-divider]"
             bare
+            instant
           />
         </div>
 
-        <TimeFilters value={whenFilter} timeValue={timeFilter} />
-
-        {/* Scroll region runs the full board height BEHIND the glass
-            header, time filters and dock, so posts blur as they pass
-            under them (the glass backdrop-filters finally have moving
-            content to refract). Top padding = header height (12px top
-            pad + 72.5px search rows/divider + 8px bottom pad + 1px
-            hairline + safe-area) + 12px gap + 36px filter chips +
-            12px gap, so the first post rests below the filters;
-            bottom padding = dock height + 12px gap, so the last post
-            rests above the dock at scroll end. */}
-        <div className="scroll-region min-h-0 flex-1 px-4 pt-[calc(153.5px+env(safe-area-inset-top,0px))] pb-[calc(82px+env(safe-area-inset-bottom,0px))]">
-          {ridesError ? (
+        {ridesError ? (
+          <div className="scroll-region min-h-0 flex-1 px-4 pt-[calc(153.5px+env(safe-area-inset-top,0px))] pb-[calc(82px+env(safe-area-inset-bottom,0px))]">
             <div className="flex h-full flex-col justify-center">
               <EmptyState
                 tone="danger"
@@ -465,21 +493,23 @@ async function FeedInner({
                 action={<EmptyStateLink href={hrefWith({})}>Try again</EmptyStateLink>}
               />
             </div>
-          ) : list.length === 0 ? (
-            <div className="flex h-full flex-col justify-center">
-              <EmptyState className="mt-0 border-0" title="No rides available right now." />
-            </div>
-          ) : (
-            <OfferList rides={list} />
-          )}
-        </div>
+          </div>
+        ) : (
+          <OfferBoard
+            key={`${whenFilter}|${timeFilter}`}
+            rides={list}
+            currentUserId={viewer?.id ?? null}
+            initialWhen={whenFilter}
+            initialRange={initialRange}
+          />
+        )}
       </main>
     );
   }
 
   // Feed map pins and clusters. Exact pickup points never leave
   // ride_locations — the public pin is pre-jittered at post time.
-  const mapRides = buildMapRides(list);
+  const mapRides = buildMapRides(list, viewer?.id);
 
   // Ride-type tabs live in the feed's bottom bar (see BottomNav's
   // FeedDock); the page itself renders no tab bar.

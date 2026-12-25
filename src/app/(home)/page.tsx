@@ -24,6 +24,10 @@ export default async function Home({
         to: pick("to"),
         airport: pick("airport"),
         university: pick("university"),
+        // Drawer time chips (?when= / ?time=) filter the hail map
+        // exactly like the board chips filter /rides.
+        when: pick("when"),
+        time: pick("time"),
       })}
     />
   );

@@ -60,6 +60,20 @@ export async function startConversation(formData: FormData): Promise<void> {
   }
   const conversationId = data as string;
 
+  // Messaging again un-hides: a "Delete for me" hide would otherwise
+  // 404 the thread forever (the resume lands on a hidden row), making
+  // the person unreachable from the post sheet after deleting the chat.
+  const { error: unhideError } = await supabase
+    .from("conversation_hides")
+    .delete()
+    .eq("conversation_id", conversationId)
+    .eq("user_id", user.id);
+  if (unhideError) {
+    console.error("[startConversation] unhide failed:", unhideError.message, {
+      conversationId,
+    });
+  }
+
   // Send the opener only into an empty conversation. A double-tap
   // can theoretically pass this check twice; the submit button disables
   // while pending, which makes that a deliberate double-click, not drift.
@@ -73,6 +87,7 @@ export async function startConversation(formData: FormData): Promise<void> {
     custom.length > 0 && custom.length <= MAX_MESSAGE_LENGTH
       ? custom
       : null;
+  let openerDeletedConversation = false;
   if (existing && existing.length === 0 && ride) {
     const opener =
       usableCustom ??
@@ -91,9 +106,21 @@ export async function startConversation(formData: FormData): Promise<void> {
       console.error("[startConversation] opener insert failed:", openerError.message, {
         conversationId,
       });
+      // An empty conversation is dead weight (blank inbox row):
+      // delete it outright when it's still empty (rechecked here).
+      const { data: stillEmpty } = await supabase
+        .from("messages")
+        .select("id")
+        .eq("conversation_id", conversationId)
+        .limit(1);
+      if (stillEmpty && stillEmpty.length === 0) {
+        await supabase.from("conversations").delete().eq("id", conversationId);
+        openerDeletedConversation = true;
+      }
     }
   }
 
+  if (openerDeletedConversation) redirect("/");
   redirect(
     usableCustom && existing && existing.length > 0
       ? `/chat/${conversationId}?draft=${encodeURIComponent(usableCustom)}`

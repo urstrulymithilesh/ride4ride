@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { Avatar } from "@/components/profile/avatar";
 import { HailPersonIcon } from "@/components/places/search-icons";
 import { CAR_GLYPH_PATH } from "@/lib/marker-art";
 import { formatActiveAgo, formatPostedAt } from "@/lib/utils/format";
+import { deleteConversationForMe } from "@/app/chat/actions";
 
 export interface ChatListItem {
   id: string;
@@ -60,6 +61,26 @@ export function ChatList({
 }) {
   const router = useRouter();
   const supabase = useMemo(() => createClient(), []);
+
+  // Swipe-left-to-delete: drag a row left to reveal its red delete
+  // zone; past the threshold it snaps open, releasing short springs
+  // it shut. Vertical page scroll stays native via touch-action pan-y.
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [drag, setDrag] = useState<{
+    id: string;
+    dx: number;
+    startX: number;
+    base: number;
+    moved: boolean;
+  } | null>(null);
+  const suppressClickRef = useRef(false);
+  // Scrolling the inbox closes any open swipe row.
+  useEffect(() => {
+    if (!openId) return;
+    const close = () => setOpenId(null);
+    window.addEventListener("scroll", close, { passive: true });
+    return () => window.removeEventListener("scroll", close);
+  }, [openId]);
 
   // Restore inbox scroll after returning from a thread (session-only).
   useEffect(() => {
@@ -142,14 +163,114 @@ export function ChatList({
             ? c.rideType === "get"
             : c.rideType === "offer"
           : true;
+        // Delete-icon reveal amount (0 closed → 1 fully swiped): the
+        // icon only exists visually while swiping/open, never at rest.
+        const reveal =
+          drag?.id === c.id
+            ? Math.min(1, Math.abs(drag.dx) / 88)
+            : openId === c.id
+              ? 1
+              : 0;
         return (
-          <li key={c.id}>
+          <li key={c.id} className="relative overflow-hidden rounded-2xl">
+            {/* Red delete zone revealed by swiping the row left. */}
+            <form
+              action={deleteConversationForMe}
+              className="absolute inset-y-0 right-0 w-[104px]"
+              style={{
+                opacity: reveal,
+                pointerEvents: reveal > 0.05 ? "auto" : "none",
+                transition:
+                  drag?.id === c.id
+                    ? "none"
+                    : "opacity 200ms cubic-bezier(0.22,1,0.36,1)",
+              }}
+              inert={reveal === 0}
+            >
+              <input type="hidden" name="conversationId" value={c.id} />
+              <button
+                type="submit"
+                aria-label={`Delete conversation with ${c.otherName}`}
+                className="flex h-full w-full items-center justify-center bg-transparent text-danger transition-colors duration-75 active:bg-danger/15 touch-manipulation [-webkit-tap-highlight-color:transparent]"
+              >
+                <svg
+                  width="32"
+                  height="32"
+                  style={{ transform: `scale(${0.7 + 0.3 * reveal})` }}
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M4 7h16" />
+                  <path d="M10 11v6M14 11v6" />
+                  <path d="M6 7l1 13h10l1-13" />
+                  <path d="M9 7V4h6v3" />
+                </svg>
+              </button>
+            </form>
+            <div
+              className="relative z-10"
+              style={{
+                touchAction: "pan-y",
+                transform: `translateX(${
+                  drag?.id === c.id ? drag.dx : openId === c.id ? -88 : 0
+                }px)`,
+                transition:
+                  drag?.id === c.id
+                    ? "none"
+                    : "transform 260ms cubic-bezier(0.22,1,0.36,1)",
+              }}
+              onPointerDown={(e) => {
+                if (e.pointerType === "mouse" && e.button !== 0) return;
+                const id = c.id;
+                const startX = e.clientX;
+                const base = openId === id ? -88 : 0;
+                let dx = base;
+                let moved = false;
+                setDrag({ id, dx, startX, base, moved });
+                // Window listeners (not setPointerCapture, which would
+                // retarget the ensuing click away from the Link).
+                const onMove = (me: PointerEvent) => {
+                  const delta = me.clientX - startX;
+                  dx = Math.min(0, Math.max(-104, base + delta));
+                  moved = moved || Math.abs(delta) > 8;
+                  setDrag({ id, dx, startX, base, moved });
+                };
+                const onDone = () => {
+                  window.removeEventListener("pointermove", onMove);
+                  window.removeEventListener("pointerup", onDone);
+                  window.removeEventListener("pointercancel", onDone);
+                  if (moved) {
+                    suppressClickRef.current = true;
+                    setOpenId(dx < -56 ? id : null);
+                  }
+                  setDrag(null);
+                };
+                window.addEventListener("pointermove", onMove);
+                window.addEventListener("pointerup", onDone);
+                window.addEventListener("pointercancel", onDone);
+              }}
+            >
             {/* One pressable surface for the WHOLE row (icon column,
                 gap, and card): touch-manipulation removes the tap
                 delay; active states land instantly (75ms). */}
             <Link
               href={`/chat/${c.id}`}
-              onClick={() => {
+              onClick={(e) => {
+                if (suppressClickRef.current) {
+                  suppressClickRef.current = false;
+                  e.preventDefault();
+                  return;
+                }
+                if (openId === c.id) {
+                  setOpenId(null);
+                  e.preventDefault();
+                  return;
+                }
                 try {
                   sessionStorage.setItem(
                     "ride4ride:chatlist-scroll",
@@ -211,6 +332,7 @@ export function ChatList({
                 ) : null}
               </span>
             </Link>
+            </div>
           </li>
         );
       })}

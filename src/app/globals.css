@@ -467,9 +467,9 @@ select {
   /* /rides board shell: fixed full-viewport height, running BEHIND
      the floating dock as well as the header, so posts blur/pass under
      both. The scroll region's bottom padding (on the page) accounts
-     for the dock's footprint from the screen bottom (4px float
-     offset + 1px border + 64px cell row (min-h-16 quarters) + 1px
-     border + safe-area) + resting gap. */
+     for the dock's footprint from the screen bottom (4px float offset
+     + 1px border + 64px cell row (min-h-16 quarters) + 1px border
+     + safe-area) + resting gap. */
   .rides-board {
     position: fixed;
     top: 0;
@@ -779,6 +779,27 @@ body.r4r-searching [data-offer-feed] {
        inside the settings card would cover only the card, not the
        viewport). */
     transform: none;
+  }
+}
+
+/* Drawer chips flow out of the dock: rise from behind the pill,
+   un-blur and settle, staggered via inline animation-delay. Applied
+   only to the home drawer variant of TimeFilters. */
+.r4r-chip-flow {
+  animation: r4r-chip-flow-in 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes r4r-chip-flow-in {
+  from {
+    opacity: 0;
+    transform: translateY(26px) scale(0.94);
+    filter: blur(6px);
+  }
+  to {
+    /* No opacity here: the endpoint is each chip's own utility opacity
+       (0.9 enabled, 0.4 greyed-out, 1 active), so the fill never
+       fights the grey-out state. */
+    transform: none;
+    filter: none;
   }
 }
 

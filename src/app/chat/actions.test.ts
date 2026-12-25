@@ -38,6 +38,9 @@ function messagesQuery() {
     eq() {
       return this;
     },
+    delete() {
+      return this;
+    },
     limit() {
       return Promise.resolve({ data: state.existing });
     },
@@ -163,9 +166,9 @@ describe("startConversation opener", () => {
     expect(state.inserted).toHaveLength(0);
   });
 
-  it("still opens the chat when the opener insert fails", async () => {
+  it("deletes the still-empty conversation and returns to the feed when the opener insert fails", async () => {
     state.failInsert = true;
     const to = await redirectOf(() => startConversation(form()));
-    expect(to).toBe("/chat/conv-1");
+    expect(to).toBe("/");
   });
 });

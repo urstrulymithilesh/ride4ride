@@ -2,12 +2,18 @@
 
 import "maplibre-gl/dist/maplibre-gl.css";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import type * as MapLibre from "maplibre-gl";
 import { haversineMiles } from "@/lib/geo";
+import { matchesTimeFilter, parseTimeFilter } from "@/lib/time-filter";
 import type { MapRide } from "@/lib/ride-map";
 import { CAR_GLYPH_PATH } from "@/lib/marker-art";
-import { RECENTER_EVENT } from "@/components/places/search-form";
+import {
+  MAP_READY_EVENT,
+  RECENTER_EVENT,
+  RECENTER_NEEDED_EVENT,
+} from "@/components/places/search-form";
 import { PinSheet } from "@/components/rides/pin-sheet";
 import { UsaMapSkeleton } from "@/components/ui/skeleton";
 import { applyMapTheme } from "@/lib/map-theme";
@@ -90,6 +96,18 @@ export function RidesMap({
   // runs after the async map creation — not just on data changes.
   const [mapEpoch, setMapEpoch] = useState(0);
   const { coords } = useViewerLocation();
+  // Instant chip filtering: the URL params change the moment a drawer
+  // chip is tapped, so narrow the pins locally right away; the server
+  // refetch (same filter) confirms a moment later with no visual pop.
+  const searchParams = useSearchParams();
+  const timeFilter = useMemo(
+    () => parseTimeFilter(searchParams.get("when"), searchParams.get("time")),
+    [searchParams],
+  );
+  const visibleRides = useMemo(
+    () => rides.filter((r) => matchesTimeFilter(r.sheet ?? {}, timeFilter)),
+    [rides, timeFilter],
+  );
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
   // Cold load starting on `/` only (see mapMountsSeen): any later
@@ -157,6 +175,8 @@ export function RidesMap({
       y: pin.y - (dx * Math.sin(theta) + dy * Math.cos(theta)) / Z15,
     };
     const center = fromWorld(centerWorld.x, centerWorld.y);
+    // Sheet mounts right as the flight lands (moveend), superseded
+    // flights ignored via the run token.
     map.once("moveend", () => {
       if (frameRun.current !== run) return;
       setFramedId(id);
@@ -165,7 +185,15 @@ export function RidesMap({
       typeof window !== "undefined" &&
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (reduced) map.jumpTo({ center: [center.lng, center.lat], zoom: 15 });
-    else map.flyTo({ center: [center.lng, center.lat], zoom: 15 });
+    else
+      map.flyTo({
+        center: [center.lng, center.lat],
+        zoom: 15,
+        // Cap the flight at 900ms: the sheet opens right at moveend,
+        // so total tap-to-sheet time stays bounded (~1s) while the
+        // framing still reads as one smooth flight.
+        duration: 900,
+      });
   }, []);
 
   const selectPin = useCallback(
@@ -290,13 +318,19 @@ export function RidesMap({
             return null;
           }
         })();
-        map.jumpTo(
-          stash ?? {
+        if (stash) {
+          map.jumpTo(stash);
+        } else {
+          map.jumpTo({
             center: [coords.lng, coords.lat],
             zoom:
               readZoomOverride("--r4r-min-zoom") ?? landingZoom ?? minZoom,
-          },
-        );
+          });
+          // Match recenter: shift the landed view so the dot sits
+          // 37.5% from the top (jumpTo has no offset option, so pan
+          // the camera down-screen by an eighth of the viewport).
+          map.panBy([0, window.innerHeight * 0.125], { duration: 0 });
+        }
 
         window.clearTimeout(readyTimer);
         setReady(true);
@@ -357,6 +391,38 @@ export function RidesMap({
       .addTo(map);
   }, [coords, mapEpoch]);
 
+  // Recenter visibility: the dock shows its recenter button only while
+  // the blue dot is off its landing spot (screen center-x, 37.5% from
+  // the top — where landing and recenter both put it). Recomputed on
+  // every camera move and GPS fix; the dock listens via
+  // RECENTER_NEEDED_EVENT.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !coords) return;
+    const update = () => {
+      const box = map.getContainer();
+      const pt = map.project([coords.lng, coords.lat]);
+      const needed =
+        Math.abs(pt.x - box.clientWidth / 2) > 4 ||
+        Math.abs(pt.y - box.clientHeight * 0.375) > 4;
+      window.dispatchEvent(
+        new CustomEvent(RECENTER_NEEDED_EVENT, { detail: needed }),
+      );
+    };
+    update();
+    map.on("move", update);
+    return () => {
+      map.off("move", update);
+    };
+  }, [coords, mapEpoch]);
+
+  // Cold-load dock reveal: tell the dock the moment tiles are ready
+  // so it can swap its skeleton for the real pill/chips/+ together
+  // with the USA overlay fading out.
+  useEffect(() => {
+    if (ready) window.dispatchEvent(new Event(MAP_READY_EVENT));
+  }, [ready]);
+
   // Ride markers live-update without tearing the map down: on every
   // data refresh the markers rebuild in place, so tiles never reload and
   // the loading overlay (mount-only) never flashes. Tab switches still
@@ -415,7 +481,7 @@ export function RidesMap({
 
     const addPinMarkers = () => {
       // Nearest pins paint last so they sit on top when points overlap.
-      const ordered = [...rides]
+      const ordered = [...visibleRides]
         .map((ride) => ({
           ride,
           milesAway: haversineMiles(coords, {
@@ -524,7 +590,7 @@ export function RidesMap({
         string,
         { city: string; lat: number; lng: number; n: number }
       >();
-      for (const ride of rides) {
+      for (const ride of visibleRides) {
         const key = `${ride.city.trim().toLowerCase()}||${ride.state.trim().toLowerCase()}`;
         const g = groups.get(key);
         if (g) {
@@ -652,7 +718,7 @@ export function RidesMap({
       map.off("movestart", onMoveStart);
       map.off("click", onMapClick);
     };
-  }, [mapEpoch, rides, cluster, coords, selectPin, clearSelection]);
+  }, [mapEpoch, visibleRides, cluster, coords, selectPin, clearSelection]);
 
   // Isolation toggle + opened-pill label: while a sheet is up every
   // other pin hides, and the selected pin's pill reads "I need a ride"
@@ -719,6 +785,10 @@ export function RidesMap({
         <PinSheet
           key={framedId}
           id={framedId}
+          initialRide={(() => {
+            const r = rides.find((x) => x.id === framedId);
+            return r?.sheet ? { id: r.id, ...r.sheet } : undefined;
+          })()}
         />
       ) : null}
     </div>

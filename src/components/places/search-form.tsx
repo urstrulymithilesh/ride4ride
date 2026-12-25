@@ -15,6 +15,15 @@ export const CHIP_PANEL_EVENT = "r4r:chip-panel";
  *  return before the camera flies home. */
 export const RECENTER_EVENT = "r4r:recenter";
 
+/** Fired by the hail map with detail=whether the blue dot is off its
+ *  landing spot; the dock shows its recenter button only then. */
+export const RECENTER_NEEDED_EVENT = "r4r:recenter-needed";
+
+/** Fired by the hail map once its tiles are ready; on a cold load of
+ *  `/` the dock waits for this before swapping its skeleton for the
+ *  real pill/chips/+ (reveal). */
+export const MAP_READY_EVENT = "r4r:map-ready";
+
 /**
  * Feed from→to search bar: two fields with a swap button between them.
  * Each field takes a city, university, or airport — picks commit the
@@ -32,6 +41,7 @@ export function SearchForm({
   toDefault,
   bottomDropdownAnchorSelector,
   bare = false,
+  instant = false,
 }: {
   type: string;
   fromDefault: string;
@@ -43,6 +53,10 @@ export function SearchForm({
    *  sit directly on the caller's surface (the /rides liquid-glass
    *  header). The hail map keeps its filled bar. */
   bare?: boolean;
+  /** Instant mode (/rides board): searches update the URL in place
+   *  (history.replaceState) and the board filters locally — no
+   *  server round-trip per pick/clear. */
+  instant?: boolean;
 }) {
   const router = useRouter();
 
@@ -67,8 +81,21 @@ export function SearchForm({
     const qs = new URLSearchParams();
     if (f.trim()) qs.set("from", f.trim());
     if (t.trim()) qs.set("to", t.trim());
+    // Keep any active time filter across place searches.
+    const cur = new URLSearchParams(window.location.search);
+    for (const k of ["when", "time"]) {
+      const v = cur.get(k);
+      if (v) qs.set(k, v);
+    }
     const s = qs.toString();
-    router.push(s ? `${path}?${s}` : path);
+    const url = s ? `${path}?${s}` : path;
+    if (instant) {
+      // No navigation/fetch: the board re-filters from the URL
+      // (useSearchParams) over its loaded pool, instantly.
+      window.history.replaceState(null, "", url);
+    } else {
+      router.push(url);
+    }
   };
 
   const commit = (side: "from" | "to", value: string) => {

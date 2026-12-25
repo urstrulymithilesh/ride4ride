@@ -3,10 +3,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import {
-  PlaceAutocomplete,
-  type PlaceOption,
-} from "@/components/places/place-autocomplete";
-import {
   LOCATION_CACHE_KEY,
   LocationContext,
   type LocationStatus,
@@ -24,10 +20,11 @@ import {
  * Device location gate.
  *
  * ride4ride is location-first now: the map centers on the viewer and the
- * feed is sorted by distance. Device location is preferred; if the browser
- * blocks it, a manual city pick is available. Coordinates live only in
- * this provider and a persistent local cache — they are never sent to the
- * server, never put in a cookie, and never logged.
+ * feed is sorted by distance. Entry requires a granted device fix (new
+ * visitors are asked directly, with no intermediate prompt screen);
+ * refusal/failure shows an Allow-location retry. Coordinates live only
+ * in this provider and a persistent local cache — they are never sent
+ * to the server, never put in a cookie, and never logged.
  */
 
 type Status = LocationStatus;
@@ -87,8 +84,6 @@ function writeCache(coords: ViewerCoords) {
 export function LocationProvider({ children }: { children: React.ReactNode }) {
   const [coords, setCoords] = useState<ViewerCoords | null>(null);
   const [status, setStatus] = useState<Status>("checking");
-  const [manualOpen, setManualOpen] = useState(false);
-  const [manualQuery, setManualQuery] = useState("");
   // True when the user picked a city by hand. A live GPS watch must not
   // override that choice — watching only follows the device fix.
   const [manual, setManual] = useState(false);
@@ -143,7 +138,6 @@ export function LocationProvider({ children }: { children: React.ReactNode }) {
     writeCache(next);
     setManual(true);
     setStatus("granted");
-    setManualOpen(false);
   }, []);
 
   useEffect(() => {
@@ -182,10 +176,10 @@ export function LocationProvider({ children }: { children: React.ReactNode }) {
       }
 
       // Permissions API lets a returning visitor skip the prompt entirely.
-      // Browsers without it fall back to the explicit button.
+      // Browsers without it fall back to asking directly.
       const permissions = navigator.permissions;
       if (!permissions?.query) {
-        if (!cached) setStatus("prompt");
+        if (!cached) requestPosition(false);
         return;
       }
 
@@ -202,11 +196,13 @@ export function LocationProvider({ children }: { children: React.ReactNode }) {
           } else if (result.state === "denied") {
             if (!cached) setStatus("denied");
           } else if (!cached) {
-            setStatus("prompt");
+            // No intermediate prompt screen: ask the browser directly.
+            // The checking skeleton stays up until the user answers.
+            requestPosition(false);
           }
         })
         .catch(() => {
-          if (live && !cached) setStatus("prompt");
+          if (live && !cached) requestPosition(false);
         });
     });
 
@@ -278,25 +274,20 @@ export function LocationProvider({ children }: { children: React.ReactNode }) {
       body: "",
       action: null,
     },
-    prompt: {
-      title: "Find rides near you",
-      body: "ride4ride needs your location to center the map and sort rides by distance.",
-      action: "Allow location",
-    },
     denied: {
       title: "Location is blocked",
-      body: "Allow location for this site in your browser settings, then try again. Or choose a city manually.",
-      action: "Try again",
+      body: "Allow location for this site in your browser settings, then try again.",
+      action: "Allow location",
     },
     error: {
       title: "Couldn't get your location",
       body: "Turn on location services, check your connection, then try again.",
-      action: "Try again",
+      action: "Allow location",
     },
     unsupported: {
       title: "Location isn't available",
-      body: "This browser can't share a location. Choose a city manually to continue.",
-      action: null,
+      body: "This browser can't share a location.",
+      action: "Allow location",
     },
   };
 
@@ -317,51 +308,7 @@ export function LocationProvider({ children }: { children: React.ReactNode }) {
           aria-labelledby="location-gate-title"
           className="reveal fixed inset-0 z-[100] flex flex-col items-center justify-center overflow-y-auto bg-app px-8 py-10 text-center"
         >
-          {manualOpen ? (
-            <>
-              <h1
-                id="location-gate-title"
-                className="mt-5 text-xl font-semibold text-content"
-              >
-                Set your location
-              </h1>
-              <p className="mt-2 max-w-xs text-sm leading-relaxed text-muted">
-                Search for your city or nearest airport. We&apos;ll use its
-                approximate center and remember it on this device.
-              </p>
-              <div className="mt-5 w-full max-w-xs">
-                <PlaceAutocomplete
-                  value={manualQuery}
-                  onValueChange={setManualQuery}
-                  kind="all"
-                  placeholder="City, University or Airport"
-                  ariaLabel="City or airport"
-                  surface="soft"
-                  inputClassName="input placeholder:text-muted"
-                  onPick={(place: PlaceOption) => {
-                    if (
-                      typeof place.lat === "number" &&
-                      typeof place.lng === "number"
-                    ) {
-                      setManualLocation({
-                        lat: place.lat,
-                        lng: place.lng,
-                        accuracy: null,
-                      });
-                    }
-                  }}
-                />
-              </div>
-              <button
-                type="button"
-                onClick={() => setManualOpen(false)}
-                className="mt-4 text-xs font-medium text-muted underline decoration-1 underline-offset-4 hover:text-content"
-              >
-                Back
-              </button>
-            </>
-          ) : (
-            <>
+          <>
               {/* Route-relevant skeleton while location resolves:
                   map on home, chat surfaces in chat, generic page
                   skeleton elsewhere — never the USA map off-home. */}
@@ -418,24 +365,9 @@ export function LocationProvider({ children }: { children: React.ReactNode }) {
                       {message.action}
                     </button>
                   ) : null}
-                  {/* Manual city only once permission is actually refused
-                      (denied) or impossible (unsupported: insecure origin /
-                      no geolocation API). While checking or before the
-                      prompt is answered there is no escape button — the
-                      browser's own allow/deny choice comes first. */}
-                  {gateStatus === "denied" || gateStatus === "unsupported" ? (
-                    <button
-                      type="button"
-                      onClick={() => setManualOpen(true)}
-                      className="mt-4 text-xs font-medium text-muted underline decoration-1 underline-offset-4 hover:text-content"
-                    >
-                      Choose a city instead
-                    </button>
-                  ) : null}
                 </>
               )}
-            </>
-          )}
+          </>
         </div>
       ) : null}
     </LocationContext.Provider>

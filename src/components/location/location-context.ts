@@ -26,7 +26,6 @@ export const DOC_START_PATH =
 
 export type LocationStatus =
   | "checking"
-  | "prompt"
   | "granted"
   | "denied"
   | "error"

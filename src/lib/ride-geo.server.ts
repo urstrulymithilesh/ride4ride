@@ -145,6 +145,13 @@ export interface RideGeoRow {
   /** Pin timing suffix. Absent on pre-timing rows. */
   time_mode?: string | null;
   ride_time?: string | null;
+  /** Sheet fields (present on the full feed query; absent on the
+   *  degraded fallback, where the sheet falls back to its API fetch). */
+  type?: string | null;
+  owner_id?: string | null;
+  from_street?: string | null;
+  to_street?: string | null;
+  description?: string | null;
 }
 
 /** Short timing for pin pills: "ASAP", "Anytime", or "10:45 AM". */
@@ -164,7 +171,10 @@ export function pinWhen(
  * rows carry a pre-jittered near-pickup pin (close to the pickup, never
  * on it); rows from before 0022 fall back to the city-center pin.
  */
-export function buildMapRides(rows: RideGeoRow[]): MapRide[] {
+export function buildMapRides(
+  rows: RideGeoRow[],
+  viewerId?: string | null,
+): MapRide[] {
   return rows.flatMap((row) => {
     const from = cityCenter(row.from_city, row.from_state);
     if (!from) return [];
@@ -199,6 +209,24 @@ export function buildMapRides(rows: RideGeoRow[]): MapRide[] {
         miles: label,
         city: row.from_city,
         state: row.from_state,
+        sheet: {
+          type: row.type ?? "get",
+          from_city: row.from_city,
+          from_state: row.from_state,
+          to_city: row.to_city,
+          to_state: row.to_state,
+          from_street: row.from_street ?? null,
+          to_street: row.to_street ?? null,
+          ride_date: row.ride_date ?? null,
+          time_mode:
+            row.time_mode === "anytime" || row.time_mode === "at"
+              ? row.time_mode
+              : "asap",
+          ride_time: row.ride_time ?? null,
+          distance_meters: row.distance_meters,
+          description: row.description ?? null,
+          is_mine: !!viewerId && row.owner_id != null && row.owner_id === viewerId,
+        },
       },
     ];
   });

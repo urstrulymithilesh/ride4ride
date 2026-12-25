@@ -85,18 +85,28 @@ function openerFor(type: string): string {
 export function PinSheet({
   id,
   top,
+  initialRide,
 }: {
   id: string;
   /** CSS top offset override. The hail map frames pins at y=128 (136
    *  default); the /rides list passes its header bottom instead, so
    *  the sheet sits directly under the divider, no floating gap. */
   top?: string;
+  /** Payload data from the feed query (hail map pins carry it), so the
+   *  sheet renders instantly with no fetch. The API fetch below is
+   *  only the fallback when this is absent or for another ride. */
+  initialRide?: PinRide;
 }) {
-  const [ride, setRide] = useState<PinRide | null>(null);
+  const [ride, setRide] = useState<PinRide | null>(() =>
+    initialRide && initialRide.id === id ? initialRide : null,
+  );
   const [failed, setFailed] = useState(false);
   const [cardW] = useState(360);
 
+  const hasInitial = Boolean(initialRide && initialRide.id === id);
   useEffect(() => {
+    // Payload data already on hand — render instantly, no fetch.
+    if (hasInitial) return;
     let live = true;
     fetch(`/api/rides/${id}`)
       .then((r) => (r.ok ? r.json() : null))
@@ -112,7 +122,7 @@ export function PinSheet({
     return () => {
       live = false;
     };
-  }, [id]);
+  }, [id, hasInitial]);
 
   const parsedLabel = ride ? parseRouteLabelPrefix(ride.description) : null;
   const distanceLabel = ride ? formatMiles(ride.distance_meters) : null;

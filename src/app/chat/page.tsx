@@ -127,7 +127,7 @@ export default async function MessagesPage() {
   const [
     { data: profiles },
     { data: rides },
-    { data: recentMessages },
+    { data: recentMessages, error: messagesError },
     { data: reads },
   ] = await Promise.all([
       otherIds.length
@@ -148,7 +148,7 @@ export default async function MessagesPage() {
             .order("created_at", { ascending: false })
             .limit(200)
             .returns<MessageRow[]>()
-        : Promise.resolve({ data: [] as MessageRow[] }),
+        : Promise.resolve({ data: [] as MessageRow[], error: null }),
       convoIds.length
         ? supabase
             .from("conversation_reads")
@@ -202,7 +202,14 @@ export default async function MessagesPage() {
     }
   }
 
-  const items: ChatListItem[] = convos.map((c) => {
+  // Empty conversations (no messages — e.g. an opener that failed
+  // to send) never list in the inbox. Guarded by the messages query
+  // succeeding: on error, show everything rather than nothing.
+  const visibleConvos = messagesError
+    ? convos
+    : convos.filter((c) => lastByConvo.has(c.id));
+
+  const items: ChatListItem[] = visibleConvos.map((c) => {
     const otherId = c.participant_one === user.id ? c.participant_two : c.participant_one;
     const last = lastByConvo.get(c.id);
     return {

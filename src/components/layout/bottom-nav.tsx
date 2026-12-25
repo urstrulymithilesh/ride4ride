@@ -4,13 +4,21 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { QuickPost, POST_DRAFT_KEY } from "@/components/rides/quick-post";
+import { TimeFilters } from "@/components/rides/time-filters";
 import type { PostDraft } from "@/components/rides/quick-post";
 import { ProfileLink } from "@/components/layout/profile-link";
 import { ChatBadge } from "@/components/chat/chat-badge";
 import { OPEN_POST_EVENT } from "@/components/rides/empty-post-cta";
 import { ChatIcon } from "@/components/places/search-icons";
-import { RECENTER_EVENT } from "@/components/places/search-form";
-import { useViewerLocation } from "@/components/location/location-context";
+import {
+  MAP_READY_EVENT,
+  RECENTER_EVENT,
+  RECENTER_NEEDED_EVENT,
+} from "@/components/places/search-form";
+import {
+  DOC_START_PATH,
+  useViewerLocation,
+} from "@/components/location/location-context";
 import { CAR_GLYPH_PATH } from "@/lib/marker-art";
 import { HailPersonIcon } from "@/components/places/search-icons";
 
@@ -76,6 +84,41 @@ function FeedDock() {
   const sp = useSearchParams();
   const pathname = usePathname();
   const router = useRouter();
+
+  // Recenter shows only while the blue dot is off its landing spot
+  // (the hail map reports via RECENTER_NEEDED_EVENT on every move).
+  const [showRecenter, setShowRecenter] = useState(false);
+  useEffect(() => {
+    const onNeeded = (e: Event) =>
+      setShowRecenter(Boolean((e as CustomEvent).detail));
+    window.addEventListener(RECENTER_NEEDED_EVENT, onNeeded);
+    return () => window.removeEventListener(RECENTER_NEEDED_EVENT, onNeeded);
+  }, []);
+
+  // Cold load on `/` only: the dock pill, drawer chips, and + button
+  // show skeletons beside the USA map overlay until the map reports
+  // ready, then reveal (nav/+ fade in, chips flow out). Soft returns
+  // via the hail tab never skeletonize — dockReady starts true for
+  // every other entry and stays true once revealed. The 6s fallback
+  // reveals anyway if the map never reports (failure overlay shows).
+  const coldHome = DOC_START_PATH === "/";
+  // Init from the real pathname (not DOC_START_PATH, which defaults to
+  // "/" during SSR) so server and first client render always agree.
+  const [dockReady, setDockReady] = useState(() => pathname !== "/");
+  useEffect(() => {
+    if (!coldHome) return;
+    const onReady = () => setDockReady(true);
+    window.addEventListener(MAP_READY_EVENT, onReady);
+    const t = window.setTimeout(() => setDockReady(true), 6000);
+    return () => {
+      window.removeEventListener(MAP_READY_EVENT, onReady);
+      window.clearTimeout(t);
+    };
+  }, [coldHome]);
+  // Leaving home before the map reports ready must not strand the
+  // skeleton on other routes: visibility derives from the pathname.
+  const dockVisible = dockReady || pathname !== "/";
+  const showDockSkeleton = coldHome && !dockReady && pathname === "/";
   const dockRef = useRef<HTMLDivElement>(null);
 
   // Keep the dock (and the + button inside it) pinned to the layout
@@ -224,6 +267,28 @@ function FeedDock() {
   const isFeed = pathname === "/" || pathname === "/rides";
   // On the messages page neither ride tab is active — chats is.
   const isMessages = pathname === "/chat";
+  // Drawer time filters (home only): ?when/?time parsed exactly like
+  // the feed page, so the chips on the sheet and the board agree.
+  const drawerWhenRaw = (sp.get("when") ?? "").trim();
+  const drawerWhen =
+    drawerWhenRaw === "asap"
+      ? "asap"
+      : /^\d{4}-\d{2}-\d{2}$/.test(drawerWhenRaw) &&
+          new Date(`${drawerWhenRaw}T00:00:00Z`).toISOString().slice(0, 10) ===
+            drawerWhenRaw
+        ? drawerWhenRaw
+        : "";
+  const drawerTime = ((): string => {
+    if (!drawerWhen || drawerWhen === "asap") return "";
+    const raw = (sp.get("time") ?? "").trim();
+    const hm = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+    const hmEnd = /^(?:[01]\d|2[0-3]):[0-5]\d$|^24:00$/;
+    const range = raw.match(/^(\d{2}:\d{2})-(\d{2}:\d{2})$/);
+    if (range && hm.test(range[1]) && hmEnd.test(range[2]) && range[1] <= range[2])
+      return `${range[1]}-${range[2]}`;
+    if (hm.test(raw)) return `${raw}-24:00`;
+    return "";
+  })();
   const tab = (value: "get" | "offer", label: React.ReactNode, name: string) => {
     const isActive = isFeed && !isMessages && (value === "offer") === isOffer;
     const params = new URLSearchParams(sp.toString());
@@ -265,18 +330,23 @@ function FeedDock() {
         ref={dockRef}
         className={`sticky bottom-0 z-[var(--z-chrome)] mx-auto w-full max-w-[480px] px-3 pb-[calc(4px+env(safe-area-inset-bottom,0px))] ${postOpen ? "hidden" : ""}`}
       >
+        {/* Same time-filter chips as the /rides board, floating
+            directly above the pill (home only). */}
+        {pathname === "/" && dockVisible ? (
+          <TimeFilters value={drawerWhen} timeValue={drawerTime} variant="drawer" />
+        ) : null}
         {/* Recenter belongs to the hail map only; /rides is a list
-            board with no map to recenter. Stacked directly above the
-            + button, centred on it (51px from the right edge of the
-            column) with a 24px gap: + top sits 87px above the dock top,
-            so the 38px visual starts 149px above it. The hit area is
-            44px (the wrapper/button below, centre unchanged) so the tap
-            target meets the 44px guideline without growing the circle. */}
-        {pathname === "/" ? (
+            board with no map to recenter. Mirrored to the left and
+            raised above the chip row: centred 51px from the left edge
+            of the column, hit-box bottom ~13px above the sheet's top
+            edge. The hit area is 44px (the wrapper/button below, centre
+            unchanged) so the tap target meets the 44px guideline
+            without growing the circle. */}
+        {pathname === "/" && showRecenter && dockVisible ? (
           <span
             data-recenter
-            style={{ top: "-152px" }}
-            className="absolute right-[29px] z-[var(--z-chat)] flex h-11 w-11 items-center justify-center"
+            style={{ top: "-123px" }}
+            className="absolute left-[29px] z-[var(--z-chat)] flex h-11 w-11 items-center justify-center"
           >
             <button
               type="button"
@@ -291,6 +361,7 @@ function FeedDock() {
                       center: [number, number];
                       zoom: number;
                       bearing?: number;
+                      offset?: [number, number];
                       essential: boolean;
                     }) => void;
                   };
@@ -304,6 +375,11 @@ function FeedDock() {
               map.flyTo({
                 center: [coords.lng, coords.lat],
                 zoom: Number.isFinite(n) ? n : 10,
+                // Land the dot 37.5% from the top (an eighth of the
+                // viewport height above center) instead of
+                // dead-center: flyTo's offset positions the target
+                // relative to the map center.
+                offset: [0, -window.innerHeight * 0.125],
                 // Recenter also squares the compass: north up again, no
                 // matter how the map was spun.
                 bearing: 0,
@@ -336,13 +412,13 @@ function FeedDock() {
             </button>
           </span>
         ) : null}
-        {/* Post button sits where recenter used to be (top-right above
-            the dock), centered on the old recenter spot: 51px from the
-            right edge, center 51px above the dock top. Feeds only —
-            posting starts from the ride boards, not chat/account. */}
-        {isFeed ? (
+        {/* Post button top-right above the dock (feeds only). On
+            /rides it is liquid glass and sits lower — bottom gap
+            15px above the dock, matching its 15px right inset (no
+            recenter button occupies the spot above it there). */}
+        {isFeed && dockVisible ? (
         <span
-          style={{ top: "-87px" }}
+          style={{ top: isOffer ? "-87px" : "-154px" }}
           className="absolute right-[15px] z-[var(--z-chat)] flex items-center justify-center"
         >
           <button
@@ -351,7 +427,7 @@ function FeedDock() {
             aria-label={postOpen ? "Close" : "Post a ride"}
             aria-expanded={postOpen}
             aria-haspopup="dialog"
-            className="glass-dark r4r-plus-pulse flex h-[72px] w-[72px] items-center justify-center rounded-full border border-white/15 opacity-90 text-white transition-transform duration-150 active:scale-95"
+            className={`${coldHome ? "reveal " : ""}${isOffer ? "liquid-glass" : "glass-dark border border-white/15 opacity-90"} r4r-plus-pulse flex h-[72px] w-[72px] items-center justify-center rounded-full text-white transition-transform duration-150 active:scale-95`}
           >
             <span
               aria-hidden="true"
@@ -362,9 +438,24 @@ function FeedDock() {
           </button>
         </span>
         ) : null}
+        {showDockSkeleton ? (
+          <div aria-hidden="true" className="relative">
+            <span className="skeleton absolute right-[15px] top-[-154px] block size-[72px] rounded-full" />
+            <div className="absolute inset-x-3 bottom-[calc(81px-env(safe-area-inset-bottom,0px))] flex gap-2 px-3">
+              {[64, 58, 84, 104, 96].map((w) => (
+                <span
+                  key={w}
+                  className="skeleton block h-9 shrink-0 rounded-full"
+                  style={{ width: w }}
+                />
+              ))}
+            </div>
+            <div className="skeleton relative h-[66px] w-full rounded-[20px]" />
+          </div>
+        ) : (
         <nav
           aria-label="Ride type"
-          className="glass-dark relative grid grid-cols-4 overflow-hidden rounded-[20px] border border-white/15 opacity-90"
+          className={`${coldHome ? "reveal " : ""}glass-dark relative grid grid-cols-4 overflow-hidden rounded-[20px] border border-white/15 opacity-90`}
         >
           {tab("get", <HailPersonIcon />, "Need ride")}
           {tab("offer", <SmileyCarIcon />, "Ride available")}
@@ -389,6 +480,7 @@ function FeedDock() {
           </Link>
           <ProfileLink active={isProfilePath(pathname)} />
         </nav>
+        )}
       </div>
       {postOpen ? (
         <QuickPost

@@ -67,12 +67,27 @@ function parseTimeRange(v: string): { start: number; end: number } {
 export function TimeFilters({
   value,
   timeValue,
+  variant = "board",
+  onSelectDay,
+  onRangeChange,
+  onCommitRange,
 }: {
   value: string;
   timeValue: string;
+  /** "board": floating row under the /rides search header, panels
+   *  open downward. "drawer": row centered on the home dock's drawer
+   *  sheet above the pill, panels open upward over the map. */
+  variant?: "board" | "drawer";
+  /** Controlled mode (rides board): the parent owns filter state and
+   *  filters already-loaded posts instantly; callbacks replace URL
+   *  navigation. Absent = URL-driven (drawer). */
+  onSelectDay?: (next: string) => void;
+  onRangeChange?: (next: { start: number; end: number } | null) => void;
+  onCommitRange?: (next: { start: number; end: number } | null) => void;
 }) {
   const router = useRouter();
   const pathname = usePathname();
+  const controlled = onSelectDay !== undefined;
   const [dateOpen, setDateOpen] = useState(false);
   const dateChipRef = useRef<HTMLButtonElement>(null);
   const rowRef = useRef<HTMLDivElement>(null);
@@ -106,20 +121,21 @@ export function TimeFilters({
     if (dateOpen) measureThumb();
   }, [dateOpen, measureThumb]);
 
-  // Center the panel under the Select Date chip (measured after
-  // layout, clamped inside the board width).
+  // Center the panel on the Select Date chip (measured after layout,
+  // clamped inside the host width: the board on /rides, the dock
+  // wrapper in the drawer variant).
   useLayoutEffect(() => {
     if (!dateOpen) return;
     const panel = panelRef.current;
     const chip = dateChipRef.current;
-    const board = document
-      .querySelector(".rides-board")
-      ?.getBoundingClientRect();
-    if (!panel || !chip || !board) return;
+    const host =
+      panel?.offsetParent?.getBoundingClientRect() ??
+      document.querySelector(".rides-board")?.getBoundingClientRect();
+    if (!panel || !chip || !host) return;
     const chipRect = chip.getBoundingClientRect();
     const desired =
-      chipRect.left + chipRect.width / 2 - board.left - panel.offsetWidth / 2;
-    const maxLeft = Math.max(16, board.width - panel.offsetWidth - 16);
+      chipRect.left + chipRect.width / 2 - host.left - panel.offsetWidth / 2;
+    const maxLeft = Math.max(16, host.width - panel.offsetWidth - 16);
     panel.style.left = `${Math.max(16, Math.min(desired, maxLeft))}px`;
   }, [dateOpen]);
 
@@ -134,7 +150,7 @@ export function TimeFilters({
     setPrevValue(value);
     setOptimisticWhen(undefined);
   }
-  const effectiveValue = optimisticWhen ?? value;
+  const effectiveValue = controlled ? value : (optimisticWhen ?? value);
   // Drag override: while sliding (and until the committed prop lands)
   // the thumbs follow the finger instead of snapping back.
   const [dragRange, setDragRange] = useState<{
@@ -146,7 +162,9 @@ export function TimeFilters({
     setPrevTimeValue(timeValue);
     setDragRange(null);
   }
-  const range = dragRange ?? parseTimeRange(timeValue);
+  const range = controlled
+    ? parseTimeRange(timeValue)
+    : (dragRange ?? parseTimeRange(timeValue));
   const rangeActive = range.start !== 0 || range.end !== DAY_END_MINS;
 
   const { today, tomorrow, days } = useMemo(() => {
@@ -195,6 +213,10 @@ export function TimeFilters({
 
   const selectDay = (chipValue: string) => {
     const next = chipValue === effectiveValue ? "" : chipValue;
+    if (controlled) {
+      onSelectDay?.(next);
+      return;
+    }
     setOptimisticWhen(next);
     pushParams((qs) => {
       if (!next) {
@@ -208,7 +230,18 @@ export function TimeFilters({
     });
   };
 
+  const updateRange = (next: { start: number; end: number }) => {
+    if (controlled) onRangeChange?.(next);
+    else setDragRange(next);
+  };
+
   const commitRange = (next: { start: number; end: number }) => {
+    if (controlled) {
+      onCommitRange?.(
+        next.start === 0 && next.end === DAY_END_MINS ? null : next,
+      );
+      return;
+    }
     pushParams((qs) => {
       // Carry the effective date explicitly: the URL may not have
       // caught up with an optimistic day tap yet, and a bare ?time=
@@ -223,7 +256,7 @@ export function TimeFilters({
     });
   };
 
-  const dayChip = (chipValue: string, label: string) => {
+  const dayChip = (chipValue: string, label: string, index: number) => {
     const active = chipValue === effectiveValue;
     return (
       <button
@@ -231,10 +264,15 @@ export function TimeFilters({
         type="button"
         aria-pressed={active}
         onClick={() => selectDay(chipValue)}
+        style={
+          variant === "drawer"
+            ? { animationDelay: `${index * 55}ms` }
+            : undefined
+        }
         className={
           active
-            ? "h-9 shrink-0 rounded-full bg-white px-3.5 text-[13px] font-semibold text-black shadow-[0_6px_18px_rgba(0,0,0,0.25)] transition-[transform,background-color,color] duration-150 active:scale-[0.97]"
-            : "liquid-glass h-9 shrink-0 rounded-full px-3.5 text-[13px] font-semibold text-white/85 transition-[transform,background-color,color] duration-150 active:scale-[0.97]"
+            ? `h-9 shrink-0 rounded-full bg-white px-3.5 text-[13px] font-semibold text-black ${variant === "drawer" ? "shadow-none r4r-chip-flow" : "shadow-[0_6px_18px_rgba(0,0,0,0.25)]"} transition-[transform,background-color,color] duration-150 active:scale-[0.97]`
+            : `${variant === "drawer" ? "glass-dark border border-white/15 opacity-90 shadow-none r4r-chip-flow" : "liquid-glass"} h-9 shrink-0 rounded-full px-3.5 text-[13px] font-semibold text-white/85 transition-[transform,background-color,color] duration-150 active:scale-[0.97]`
         }
       >
         {label}
@@ -248,11 +286,15 @@ export function TimeFilters({
         ref={rowRef}
         role="group"
         aria-label="Time filters"
-        className="no-scrollbar absolute inset-x-0 top-[calc(105.5px+env(safe-area-inset-top,0px))] z-30 flex items-center gap-2 overflow-x-auto overscroll-contain px-4"
+        className={
+          variant === "drawer"
+            ? "no-scrollbar absolute inset-x-0 bottom-[85px] z-30 flex h-9 items-center gap-2 overflow-x-auto overflow-y-hidden touch-pan-x overscroll-contain px-3"
+            : "no-scrollbar absolute inset-x-0 top-[calc(105.5px+env(safe-area-inset-top,0px))] z-30 flex items-center gap-2 overflow-x-auto overscroll-contain px-4"
+        }
       >
-        {dayChip("asap", "ASAP")}
-        {dayChip(today, "Today")}
-        {dayChip(tomorrow, "Tomorrow")}
+        {dayChip("asap", "ASAP", 0)}
+        {dayChip(today, "Today", 1)}
+        {dayChip(tomorrow, "Tomorrow", 2)}
 
         <button
           ref={dateChipRef}
@@ -264,11 +306,15 @@ export function TimeFilters({
             // (like the day chips); otherwise toggle the panel,
             // anchored below this chip.
             if (customDate) {
-              setOptimisticWhen("");
-              pushParams((qs) => {
-                qs.delete("when");
-                qs.delete("time");
-              });
+              if (controlled) {
+                onSelectDay?.("");
+              } else {
+                setOptimisticWhen("");
+                pushParams((qs) => {
+                  qs.delete("when");
+                  qs.delete("time");
+                });
+              }
               setDateOpen(false);
               setTimeOpen(false);
             } else if (dateOpen) {
@@ -282,7 +328,15 @@ export function TimeFilters({
               const chip = dateChipRef.current;
               if (row && chip) {
                 row.scrollTo({
-                  left: Math.max(0, chip.offsetLeft - 16),
+                  // Drawer: center the chip so its upward panel can
+                  // center on it unclamped. Board: hug the left edge.
+                  left:
+                    variant === "drawer"
+                      ? Math.max(
+                          0,
+                          chip.offsetLeft + chip.offsetWidth / 2 - row.clientWidth / 2,
+                        )
+                      : Math.max(0, chip.offsetLeft - 16),
                   behavior: "smooth",
                 });
                 openTimerRef.current = window.setTimeout(
@@ -294,11 +348,16 @@ export function TimeFilters({
               }
             }
           }}
+          style={
+            variant === "drawer" ? { animationDelay: "165ms" } : undefined
+          }
           className={`flex h-9 shrink-0 items-center rounded-full px-3.5 text-[13px] font-semibold transition-[transform,background-color,color] duration-150 active:scale-[0.97] ${
             customDate
-              ? "bg-white text-black shadow-[0_6px_18px_rgba(0,0,0,0.25)]"
-              : "liquid-glass text-white/85"
-          }`}
+              ? `bg-white text-black ${variant === "drawer" ? "shadow-none" : "shadow-[0_6px_18px_rgba(0,0,0,0.25)]"}`
+              : variant === "drawer"
+                ? "glass-dark border border-white/15 text-white/85 opacity-90 shadow-none"
+                : "liquid-glass text-white/85"
+          } ${variant === "drawer" ? "r4r-chip-flow" : ""}`}
         >
           {dateChipLabel}
         </button>
@@ -315,8 +374,12 @@ export function TimeFilters({
             // Tapping again with a time selected deselects it (like
             // the day chips); otherwise toggle the slider popup.
             if (rangeActive) {
-              setDragRange({ start: 0, end: DAY_END_MINS });
-              pushParams((qs) => qs.delete("time"));
+              if (controlled) {
+                onCommitRange?.(null);
+              } else {
+                setDragRange({ start: 0, end: DAY_END_MINS });
+                pushParams((qs) => qs.delete("time"));
+              }
               setTimeOpen(false);
             } else {
               setDateOpen(false);
@@ -343,11 +406,16 @@ export function TimeFilters({
               }
             }
           }}
+          style={
+            variant === "drawer" ? { animationDelay: "220ms" } : undefined
+          }
           className={`flex h-9 shrink-0 items-center rounded-full px-3.5 text-[13px] font-semibold transition-[transform,background-color,color,opacity] duration-150 active:scale-[0.97] disabled:cursor-not-allowed ${
             rangeActive
-              ? "bg-white text-black shadow-[0_6px_18px_rgba(0,0,0,0.25)]"
-              : "liquid-glass text-white/85"
-          } ${dateSelected ? "" : "opacity-40"}`}
+              ? `bg-white text-black ${variant === "drawer" ? "shadow-none" : "shadow-[0_6px_18px_rgba(0,0,0,0.25)]"}`
+              : variant === "drawer"
+                ? "glass-dark border border-white/15 text-white/85 shadow-none"
+                : "liquid-glass text-white/85"
+          } ${dateSelected ? (variant === "drawer" ? "opacity-90" : "") : "opacity-40"}${variant === "drawer" ? " r4r-chip-flow" : ""}`}
         >
           {rangeActive
             ? `${minutesToLabel(range.start)} - ${minutesToLabel(range.end)}`
@@ -368,7 +436,11 @@ export function TimeFilters({
             ref={timePanelRef}
             role="dialog"
             aria-label="Pick a time"
-            className="liquid-glass absolute inset-x-4 top-[calc(149.5px+env(safe-area-inset-top,0px))] z-40 rounded-[18px] p-4"
+            className={`${variant === "drawer" ? "glass-dark border border-white/15 opacity-90" : "liquid-glass"} absolute inset-x-4 ${variant === "drawer" ? "z-[60]" : "z-40"} rounded-[18px] p-4 ${
+              variant === "drawer"
+                ? "bottom-[133px]"
+                : "top-[calc(149.5px+env(safe-area-inset-top,0px))]"
+            }`}
           >
             <p className="py-1 text-center text-[20px] font-semibold leading-[24px] text-white">
               {`${minutesToLabel(range.start)} - ${minutesToLabel(range.end)}`}
@@ -394,7 +466,7 @@ export function TimeFilters({
                 step={60}
                 value={range.start}
                 onChange={(e) =>
-                  setDragRange({
+                  updateRange({
                     start: Math.min(Number(e.target.value), range.end),
                     end: range.end,
                   })
@@ -423,7 +495,7 @@ export function TimeFilters({
                 step={60}
                 value={range.end}
                 onChange={(e) =>
-                  setDragRange({
+                  updateRange({
                     start: range.start,
                     end: Math.max(Number(e.target.value), range.start),
                   })
@@ -448,8 +520,12 @@ export function TimeFilters({
             <button
               type="button"
               onClick={() => {
-                setDragRange({ start: 0, end: DAY_END_MINS });
-                pushParams((qs) => qs.delete("time"));
+                if (controlled) {
+                  onCommitRange?.(null);
+                } else {
+                  setDragRange({ start: 0, end: DAY_END_MINS });
+                  pushParams((qs) => qs.delete("time"));
+                }
                 setTimeOpen(false);
               }}
               className="mt-3 w-full py-2 text-center text-[14px] font-semibold text-danger transition-transform duration-150 active:scale-[0.97]"
@@ -474,7 +550,11 @@ export function TimeFilters({
             role="dialog"
             aria-label="Pick a date"
             style={{ left: 16 }}
-            className="liquid-glass absolute top-[calc(149.5px+env(safe-area-inset-top,0px))] z-40 w-fit max-w-[calc(100vw-32px)] rounded-[18px] p-2.5"
+            className={`${variant === "drawer" ? "glass-dark border border-white/15 opacity-90" : "liquid-glass"} absolute ${variant === "drawer" ? "z-[60]" : "z-40"} w-fit max-w-[calc(100vw-32px)] rounded-[18px] p-2.5 ${
+              variant === "drawer"
+                ? "bottom-[133px]"
+                : "top-[calc(149.5px+env(safe-area-inset-top,0px))]"
+            }`}
           >
             <div
               ref={listRef}

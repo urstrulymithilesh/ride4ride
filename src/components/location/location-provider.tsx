@@ -13,8 +13,8 @@ import {
   ChatThreadSkeleton,
   PageHeaderSkeleton,
   Skeleton,
-  UsaMapSkeleton,
 } from "@/components/ui/skeleton";
+import { UsaMapSkeleton } from "@/components/ui/usa-skeleton";
 
 /**
  * Device location gate.
@@ -306,14 +306,37 @@ export function LocationProvider({ children }: { children: React.ReactNode }) {
           role="dialog"
           aria-modal="true"
           aria-labelledby="location-gate-title"
-          className="reveal fixed inset-0 z-[100] flex flex-col items-center justify-center overflow-y-auto bg-app px-8 py-10 text-center"
+          className={`reveal fixed inset-0 z-[100] flex flex-col items-center justify-center overflow-y-auto px-8 py-10 text-center ${pathname === "/" && gateStatus === "checking" ? "bg-transparent" : "bg-app"}`}
         >
           <>
               {/* Route-relevant skeleton while location resolves:
                   map on home, chat surfaces in chat, generic page
                   skeleton elsewhere — never the USA map off-home. */}
               {pathname === "/" ? (
-                <UsaMapSkeleton className="w-[min(84vw,400px)]" />
+                <>
+                  <div className="-mt-[25dvh] mb-6 flex flex-col items-center gap-2">
+                    <p className="text-lg font-semibold tracking-[0.5px] text-content">
+                      ride4ride.com
+                    </p>
+                    <p className="max-w-xs text-center text-sm leading-relaxed text-muted">
+                      100% free and open to anyone in the USA
+                    </p>
+                  </div>
+                  <div className="relative">
+                    {/* While checking, the gate is transparent and the
+                        map's own USA overlay (behind this dialog) is the
+                        single loader — this spacer only preserves the
+                        stack layout. Other states render the gate USA. */}
+                    {gateStatus === "checking" ? (
+                      <div
+                        aria-hidden="true"
+                        className="aspect-[1000/589] w-[min(84vw,400px)] max-w-full"
+                      />
+                    ) : (
+                      <UsaMapSkeleton className="w-[min(84vw,400px)]" />
+                    )}
+                  </div>
+                </>
               ) : pathname.startsWith("/chat/") ? (
                 <div className="h-[70dvh] w-full max-w-[480px]">
                   <ChatThreadSkeleton />
@@ -338,9 +361,35 @@ export function LocationProvider({ children }: { children: React.ReactNode }) {
                 </div>
               )}
               {gateStatus === "checking" ? (
-                <h1 id="location-gate-title" className="sr-only">
-                  {message.title}
-                </h1>
+                <>
+                  <h1 id="location-gate-title" className="sr-only">
+                    {message.title}
+                  </h1>
+                  {pathname === "/" ? (
+                    <>
+                      <div className="mt-6 flex flex-col items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => requestPosition()}
+                          className="btn flex min-h-11 flex-col items-center gap-0.5 bg-white px-6 py-2 text-[18px] leading-[1.15] text-black"
+                        >
+                          <span>Allow location</span>
+                          <span className="text-[11px] font-normal leading-[1.2] opacity-60">
+                            to browse rides near you
+                          </span>
+                        </button>
+                      </div>
+                      <div className="mt-6 flex flex-col items-center gap-1">
+                        <p className="text-xs text-faint">
+                          No card or payment required.
+                        </p>
+                        <p className="text-xs text-faint">
+                          Just a phone number to log in
+                        </p>
+                      </div>
+                    </>
+                  ) : null}
+                </>
               ) : (
                 <>
                   <div className="mt-5 flex items-center justify-center gap-2">
@@ -364,6 +413,16 @@ export function LocationProvider({ children }: { children: React.ReactNode }) {
                     >
                       {message.action}
                     </button>
+                  ) : null}
+                  {pathname === "/" ? (
+                    <div className="mt-6 flex flex-col items-center gap-1">
+                      <p className="text-xs text-faint">
+                        No card or payment required.
+                      </p>
+                      <p className="text-xs text-faint">
+                        Just a phone number to log in
+                      </p>
+                    </div>
                   ) : null}
                 </>
               )}

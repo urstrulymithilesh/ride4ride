@@ -930,7 +930,7 @@ export function QuickPost({
               {onClose ? (
                 <div className="pb-[18px] sm:pb-9">
                   <nav aria-label="Post progress" className="min-w-0">
-                    <ol className="flex flex-nowrap items-center justify-center gap-x-1 whitespace-nowrap text-[10px] leading-4 sm:gap-x-1.5 sm:text-xs sm:leading-5">
+                    <ol className="flex flex-wrap items-center justify-center gap-x-1 whitespace-normal text-[10px] leading-4 sm:flex-nowrap sm:gap-x-1.5 sm:text-xs sm:leading-5 sm:whitespace-nowrap">
                       {(
                         [
                           { label: "New Post", step: 0 },

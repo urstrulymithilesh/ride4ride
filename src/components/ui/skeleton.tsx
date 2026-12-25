@@ -12,38 +12,6 @@ export function Skeleton({ className = "" }: { className?: string }) {
 }
 
 /**
- * USA silhouette for the home map's loading states, derived from the
- * SimpleMaps U.S. outline (free for commercial/personal use; all 51
- * state paths merged into one opaque silhouette in
- * public/usa-skeleton.svg). Rendered as a masked `.skeleton` — the
- * exact same fill, sweep band, and 1.6s linear loop as every other
- * skeleton block on the site, clipped to the map shape. The
- * reduced-motion block in globals.css freezes the sweep. Callers
- * size it identically — w-[min(84vw,400px)] — at every loading stage
- * (route fallback, map overlay, location gate) so it stays put and
- * never jumps between stages.
- */
-export function UsaMapSkeleton({ className = "" }: { className?: string }) {
-  const mask = {
-    WebkitMaskImage: 'url("/usa-skeleton.svg")',
-    maskImage: 'url("/usa-skeleton.svg")',
-    WebkitMaskSize: "100% 100%",
-    maskSize: "100% 100%",
-    WebkitMaskRepeat: "no-repeat",
-    maskRepeat: "no-repeat",
-    WebkitMaskPosition: "center",
-    maskPosition: "center",
-  } as const;
-  return (
-    <div
-      aria-hidden="true"
-      style={mask}
-      className={`skeleton aspect-[1000/589] max-w-full ${className}`}
-    />
-  );
-}
-
-/**
  * Mirrors PageHeader: square 44px back slot + centered 17px title, or
  * (align="left") a left title with NO back slot, just the right spacer.
  */
@@ -95,7 +63,7 @@ export function RideCardSkeleton() {
           <span className="w-px flex-1 bg-white/25" />
           <span className="size-1.5 rounded-full border border-white/50" />
         </div>
-        <div className="flex min-w-0 flex-1 flex-col justify-between gap-2 py-px">
+        <div className="flex min-w-0 flex-1 flex-col justify-between gap-3 py-px">
           <Skeleton className="h-[18px] w-2/3" />
           <Skeleton className="h-[18px] w-1/2" />
         </div>
@@ -124,7 +92,7 @@ export function RideListCardSkeleton() {
           <span className="w-px flex-1 bg-white/25" />
           <span className="size-1.5 rounded-full border border-white/50" />
         </div>
-        <div className="flex min-w-0 flex-1 flex-col justify-between gap-2 py-px">
+        <div className="flex min-w-0 flex-1 flex-col justify-between gap-3 py-px">
           <Skeleton className="h-[18px] w-2/3" />
           <Skeleton className="h-[18px] w-1/2" />
         </div>

@@ -15,7 +15,7 @@ import {
   RECENTER_NEEDED_EVENT,
 } from "@/components/places/search-form";
 import { PinSheet } from "@/components/rides/pin-sheet";
-import { UsaMapSkeleton } from "@/components/ui/skeleton";
+import { UsaMapSkeleton } from "@/components/ui/usa-skeleton";
 import { applyMapTheme } from "@/lib/map-theme";
 import {
   DOC_START_PATH,
@@ -766,7 +766,7 @@ export function RidesMap({
           <span className="sr-only" role="status">
             Loading map…
           </span>
-          <UsaMapSkeleton className="w-[min(84vw,400px)]" />
+          <UsaMapSkeleton className="w-[min(84vw,400px)] -translate-y-[10dvh]" />
         </div>
       ) : null}
       {failed ? (

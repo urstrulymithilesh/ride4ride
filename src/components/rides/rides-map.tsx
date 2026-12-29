@@ -134,6 +134,16 @@ export function RidesMap({
   // via the run token; an interruption clears both (see clearSelection).
   const [framedId, setFramedId] = useState<string | null>(null);
   const frameRun = useRef(0);
+  // Landing refocus bookkeeping: the coords the camera landed on, and
+  // whether the user has since taken the camera over (pointer/wheel).
+  // A first fresh fix far from the landing spot re-frames once, so a
+  // stale cached city never strands the camera after a reload.
+  const landedCoordsRef = useRef<{ lat: number; lng: number } | null>(null);
+  // Camera center right after landing. A stash restore of the landing
+  // framing counts as "not user-placed" (see stale-cache refocus), so
+  // the guard compares against this rather than a moved flag alone.
+  const landedCenterRef = useRef<{ lat: number; lng: number } | null>(null);
+  const userMovedRef = useRef(false);
 
   // Frame a tapped pin in ONE smooth flight: fly straight to the camera
   // whose screen projection puts the pin at center-x, y=128 under zoom
@@ -240,6 +250,7 @@ export function RidesMap({
     let disposed = false;
     let readyTimer = 0;
     let onResize: (() => void) | null = null;
+    let onInteract: (() => void) | null = null;
     const el = containerRef.current;
     // Captured for the cleanup below (lint: refs drift by cleanup time).
     const liveMarkers = markersRef.current;
@@ -330,7 +341,14 @@ export function RidesMap({
           // 37.5% from the top (jumpTo has no offset option, so pan
           // the camera down-screen by an eighth of the viewport).
           map.panBy([0, window.innerHeight * 0.125], { duration: 0 });
+          landedCoordsRef.current = { lat: coords.lat, lng: coords.lng };
         }
+        // Arm the stale-cache refocus (both branches): remember the
+        // coords landed on and the resulting camera center. The
+        // refocus guard decides from center proximity, so a stash
+        // restore of the landing framing still counts as untouched.
+        landedCoordsRef.current = { lat: coords.lat, lng: coords.lng };
+        landedCenterRef.current = map.getCenter();
 
         window.clearTimeout(readyTimer);
         setReady(true);
@@ -345,6 +363,13 @@ export function RidesMap({
 
       onResize = () => map.resize();
       window.addEventListener("resize", onResize);
+      // Any pointer/wheel takeover disarms the stale-cache refocus.
+      onInteract = () => {
+        userMovedRef.current = true;
+      };
+      el.addEventListener("mousedown", onInteract);
+      el.addEventListener("touchstart", onInteract, { passive: true });
+      el.addEventListener("wheel", onInteract, { passive: true });
     })().catch(() => {
       if (!disposed) setFailed(true);
     });
@@ -353,6 +378,11 @@ export function RidesMap({
       disposed = true;
       window.clearTimeout(readyTimer);
       if (onResize) window.removeEventListener("resize", onResize);
+      if (onInteract) {
+        el.removeEventListener("mousedown", onInteract);
+        el.removeEventListener("touchstart", onInteract);
+        el.removeEventListener("wheel", onInteract);
+      }
       setReady(false);
       setFailed(false);
       liveMarkers.clear();
@@ -414,6 +444,27 @@ export function RidesMap({
     return () => {
       map.off("move", update);
     };
+  }, [coords, mapEpoch]);
+
+  // Stale-cache refocus: the camera lands on cached coords instantly,
+  // but the first fresh fix may be far away (travel/new city). While
+  // the camera still sits at the landing framing (untouched, or a
+  // stash restore of that same framing), re-frame once onto that fix
+  // (same landing spot + zoom), then disarm — later fixes only move
+  // the dot. A camera the user actually moved is never yanked.
+  useEffect(() => {
+    const map = mapRef.current;
+    const landed = landedCoordsRef.current;
+    if (!map || !coords || !landed) return;
+    if (haversineMiles(landed, coords) < 0.06) return;
+    const landedCenter = landedCenterRef.current;
+    const atLanding =
+      landedCenter !== null &&
+      haversineMiles(landedCenter, map.getCenter()) < 0.12;
+    if (userMovedRef.current && !atLanding) return;
+    landedCoordsRef.current = null;
+    map.jumpTo({ center: [coords.lng, coords.lat], zoom: map.getZoom() });
+    map.panBy([0, window.innerHeight * 0.125], { duration: 0 });
   }, [coords, mapEpoch]);
 
   // Cold-load dock reveal: tell the dock the moment tiles are ready

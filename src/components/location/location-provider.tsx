@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import {
   LOCATION_CACHE_KEY,
@@ -87,9 +87,13 @@ export function LocationProvider({ children }: { children: React.ReactNode }) {
   // True when the user picked a city by hand. A live GPS watch must not
   // override that choice — watching only follows the device fix.
   const [manual, setManual] = useState(false);
+  // One non-silent escalation per mount when a silent refresh fails
+  // (blocked geolocation must surface, not freeze on the cache).
+  const silentRetriedRef = useRef(false);
   const pathname = usePathname();
 
-  const requestPosition = useCallback((silent = false) => {
+  // Hoisted so the silent-failure escalation can re-ask non-silently.
+  function askPosition(silent = false) {
     // Insecure origins (plain-HTTP LAN IPs) have no usable geolocation:
     // browsers either hide the API or never answer it. Treat as
     // unsupported instead of hanging on "checking" forever.
@@ -112,14 +116,28 @@ export function LocationProvider({ children }: { children: React.ReactNode }) {
         setCoords(next);
         writeCache(next);
         setManual(false);
+        silentRetriedRef.current = false;
         setStatus("granted");
       },
       (err) => {
-        // A background refresh must not knock a cached user out of the app.
-        if (silent) return;
-        // 1 = PERMISSION_DENIED. Everything else is a device/position
-        // failure, which is retryable and must not be framed as a denial.
-        setStatus(err.code === err.PERMISSION_DENIED ? "denied" : "error");
+        // Revoked/blocked permission is never swallowed: cached coords
+        // must not keep a blocked user inside on stale data.
+        if (err.code === err.PERMISSION_DENIED) {
+          setStatus("denied");
+          return;
+        }
+        // Transient silent-refresh failures keep the cached session —
+        // but only once: a repeated failure escalates to the visible
+        // checking/error state so a blocked browser (e.g. Shields)
+        // surfaces instead of freezing the dot on the cache forever.
+        if (silent) {
+          if (!silentRetriedRef.current) {
+            silentRetriedRef.current = true;
+            askPosition(false);
+          }
+          return;
+        }
+        setStatus("error");
       },
       {
         // City-level precision is plenty; high accuracy burns battery
@@ -129,7 +147,14 @@ export function LocationProvider({ children }: { children: React.ReactNode }) {
         maximumAge: 5 * 60 * 1000,
       },
     );
-  }, []);
+  }
+  // askPosition only touches stable setters/refs, so the first
+  // closure stays correct forever; including it would churn identity.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const requestPosition = useCallback(
+    (silent = false) => askPosition(silent),
+    [],
+  );
 
   // A manually chosen city center. Persisted like a device fix, so the
   // next visit skips the permission gate entirely.
@@ -219,8 +244,10 @@ export function LocationProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (manual || status !== "granted") return;
     if (typeof navigator === "undefined" || !navigator.geolocation) return;
+    let gotFix = false;
     const id = navigator.geolocation.watchPosition(
       (position) => {
+        gotFix = true;
         const next: ViewerCoords = {
           lat: position.coords.latitude,
           lng: position.coords.longitude,
@@ -231,9 +258,13 @@ export function LocationProvider({ children }: { children: React.ReactNode }) {
         setCoords(next);
         writeCache(next);
       },
-      () => {
-        // A lost fix must not knock the user out: keep the last known
-        // position and let the next fix correct it.
+      (err) => {
+        // Blocked from the start (no live fix this session): surface
+        // the denied gate instead of freezing on the cached coords.
+        // A lost fix after live updates keeps the last position.
+        if (!gotFix && err.code === err.PERMISSION_DENIED) {
+          setStatus("denied");
+        }
       },
       {
         enableHighAccuracy: false,

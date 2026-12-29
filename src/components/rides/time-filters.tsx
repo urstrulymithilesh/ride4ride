@@ -118,8 +118,15 @@ export function TimeFilters({
     setThumb({ h, top });
   }, []);
   useLayoutEffect(() => {
-    if (dateOpen) measureThumb();
-  }, [dateOpen, measureThumb]);
+    if (!dateOpen) return;
+    // Drawer list runs bottom-to-top (earliest date anchored at the
+    // bottom by the chip): open scrolled to the very bottom, then
+    // measure the thumb there.
+    if (variant === "drawer" && listRef.current) {
+      listRef.current.scrollTop = listRef.current.scrollHeight;
+    }
+    measureThumb();
+  }, [dateOpen, measureThumb, variant]);
 
   // Center the panel on the Select Date chip (measured after layout,
   // clamped inside the host width: the board on /rides, the dock
@@ -190,6 +197,11 @@ export function TimeFilters({
     });
     return { today: isoDay(at(0)), tomorrow: isoDay(at(1)), days: list };
   }, []);
+  // Drawer variant reads bottom-to-top: earliest date anchored at the
+  // bottom by the chip, later dates above it (normal flow, reversed
+  // DOM order — column-reverse containers break touch scrolling in
+  // Blink, normal flow does not).
+  const orderedDays = variant === "drawer" ? [...days].reverse() : days;
 
   const dateSelected = /^\d{4}-\d{2}-\d{2}$/.test(effectiveValue);
   const customDate =
@@ -561,7 +573,7 @@ export function TimeFilters({
               onScroll={measureThumb}
               className="no-scrollbar max-h-[min(300px,45dvh)] overflow-y-auto overscroll-contain"
             >
-              {days.map((d) => {
+              {orderedDays.map((d) => {
                 const selected = d.value === effectiveValue;
                 return (
                   <button

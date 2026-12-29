@@ -157,7 +157,7 @@ export function PinSheet({
           </p>
         ) : null}
         {ride ? (
-          <div key={ride.id} className="reveal px-2">
+          <div key={ride.id} className="px-2">
             <div className="flex items-center gap-2">
               <p className="min-w-0 flex-1 text-[15px] font-semibold text-content">
                 {ride.type === "get" ? (
@@ -203,7 +203,7 @@ export function PinSheet({
         {ride && !ride.is_mine ? (
           <form
             action={startConversation}
-            className="reveal liquid-glass pointer-events-auto mt-6 flex items-center gap-3 rounded-[20px] py-2 pl-4 pr-2"
+            className="liquid-glass pointer-events-auto mt-6 flex items-center gap-3 rounded-[20px] py-2 pl-4 pr-2"
           >
           <input type="hidden" name="rideId" value={ride.id} />
           <input type="hidden" name="body" value={openerFor(ride.type)} />
